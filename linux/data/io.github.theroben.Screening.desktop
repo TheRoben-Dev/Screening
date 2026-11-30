@@ -1,0 +1,47 @@
+[Desktop Entry]
+Type=Application
+Name=Screening
+GenericName=Screenshot Tool
+Comment=Capture, mark up and share screenshots
+Exec=screening %F
+TryExec=screening
+Icon=io.github.theroben.Screening
+Terminal=false
+StartupNotify=false
+Categories=Qt;KDE;Utility;
+Keywords=screenshot;screen capture;capture;snip;print screen;markup;annotate;ocr;
+MimeType=image/png;image/jpeg;image/webp;
+# KWin only answers screenshot requests from apps whose installed desktop file lists the interface here.
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+# Plasma: these files are also installed to /usr/share/kglobalaccel, which registers the shortcuts
+# below as global defaults. Change them in System Settings > Keyboard > Shortcuts > Screening.
+Actions=Region;Fullscreen;Window;ClipboardOnly;Text;Settings;
+
+[Desktop Action Region]
+Name=Capture Selection
+Exec=screening --region
+X-KDE-Shortcuts=Print
+
+[Desktop Action Fullscreen]
+Name=Capture Entire Screen
+Exec=screening --fullscreen
+X-KDE-Shortcuts=Shift+Print
+
+[Desktop Action Window]
+Name=Capture Window
+Exec=screening --window
+X-KDE-Shortcuts=Meta+Print
+
+[Desktop Action ClipboardOnly]
+Name=Copy to Clipboard Only
+Exec=screening --clipboard-only
+X-KDE-Shortcuts=Ctrl+Print
+
+[Desktop Action Text]
+Name=Capture Text
+Exec=screening --text
+X-KDE-Shortcuts=Meta+Shift+T
+
+[Desktop Action Settings]
+Name=Settings
+Exec=screening --settings

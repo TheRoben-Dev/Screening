@@ -1,0 +1,54 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  Screening's session bus API.
+  Service: io.github.theroben.Screening (D-Bus activatable: a call starts the app in the tray)
+  Object:  /io/github/theroben/Screening
+  See docs/INTEGRATION.md for examples.
+-->
+<node>
+  <interface name="io.github.theroben.Screening">
+    <!-- Fire-and-forget captures, exactly like the shortcuts and the tray menu. -->
+    <method name="CaptureRegion"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+    <method name="CaptureFullscreen"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+    <method name="CaptureWindow"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+    <method name="CaptureText"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+    <method name="CaptureClipboardOnly"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+
+    <!--
+      Capture and wait. Replies when finished with the saved file's path, or "" when nothing was
+      saved (cancelled, clipboard only, text). Fails with io.github.theroben.Screening.Error.Failed.
+      mode: region | window | fullscreen | text | clipboard-only
+      options:
+        delay            i  seconds to wait first (0 to 600)
+        clipboard-only   b  copy only, no file and no editor
+        output           s  file (PNG) or folder to save into
+        after            s  editor | thumbnail | nothing
+        shadow           b  force the drop shadow on or off
+        activation-token s  xdg-activation token, so the editor can take focus on Wayland
+    -->
+    <method name="Capture">
+      <arg name="mode" type="s" direction="in"/>
+      <arg name="options" type="a{sv}" direction="in"/>
+      <annotation name="org.qtproject.QtDBus.QtTypeName.In1" value="QVariantMap"/>
+      <arg name="path" type="s" direction="out"/>
+    </method>
+    <method name="OpenEditor">
+      <arg name="path" type="s" direction="in"/>
+    </method>
+    <method name="ShowSettings"/>
+    <method name="SetActivationToken">
+      <arg name="token" type="s" direction="in"/>
+    </method>
+    <method name="Quit"><annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/></method>
+
+    <signal name="CaptureSaved"><arg name="path" type="s"/></signal>
+    <signal name="CaptureCopied"/>
+    <signal name="CaptureFailed"><arg name="message" type="s"/></signal>
+
+    <property name="Version" type="s" access="read"/>
+    <property name="Backend" type="s" access="read"/>
+    <property name="Packaged" type="b" access="read"/>
+    <property name="Busy" type="b" access="read"/>
+  </interface>
+</node>

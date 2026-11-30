@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/sounds">
+        <file alias="LiquidRipple.wav">../Screening/Resources/LiquidRipple.wav</file>
+        <file alias="ScannerSweep.wav">../Screening/Resources/ScannerSweep.wav</file>
+        <file alias="PhotoEject.wav">../Screening/Resources/PhotoEject.wav</file>
+    </qresource>
+</RCC>

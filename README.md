@@ -3,7 +3,8 @@
 > [!IMPORTANT]
 > **This app was made with AI.** Its code, sounds, icon and this README were written by Claude, Anthropic's AI model, working from one person's direction and feedback. A person chose what to build and judged the results, but did not write the code by hand. Read the [testing notes](#testing-status) before relying on it.
 
-Screening is a menu bar screenshot app for macOS, built to feel like it came with the Mac. It captures a selection, a window or the entire screen, saves the result to a folder you choose and copies it to the clipboard, then lets you mark it up in a Liquid Glass editor.
+Screening is a menu bar screenshot app for macOS, built to feel like it came with the Mac. There is also a
+[Linux version](linux/README.md) for KDE Plasma and other desktops, built to be a distribution's system screenshot tool. It captures a selection, a window or the entire screen, saves the result to a folder you choose and copies it to the clipboard, then lets you mark it up in a Liquid Glass editor.
 
 ## Features
 
@@ -211,6 +212,13 @@ The person directing the project used the app and gave feedback throughout, but 
 - Scrolling capture and screen recording aren't included.
 - Releases are signed ad hoc and not notarized, so macOS warns on first launch. See [Download](#download).
 - Files reopened from Recent Screenshots already have any shadow baked in, so the editor can't remove it from them.
+
+## Linux
+
+The `linux/` folder holds a native Qt 6 port that matches the macOS features, made first for KDE Plasma 6 on
+Wayland. See [linux/README.md](linux/README.md) to build it, and [docs/INTEGRATION.md](docs/INTEGRATION.md) for
+the command line, D-Bus API, shortcuts and packaging that a distribution hooks into. From 1.1.3 on it shares this
+repository's release tags, so a `v<version>` tag covers both. The first Linux release is `linux-v1.1.2`.
 
 ## License
 

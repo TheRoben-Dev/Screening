@@ -1,0 +1,27 @@
+# Builds the package from a local checkout instead of a release tarball, for CI and testing:
+#   SCREENING_SOURCE=/path/to/Screening makepkg -p PKGBUILD.local
+pkgname=screening
+pkgver=$(sed -n 's/^project(screening VERSION \([0-9.]*\).*/\1/p' "${SCREENING_SOURCE:?set SCREENING_SOURCE}/linux/CMakeLists.txt")
+pkgrel=0
+pkgdesc='Screenshot tool with a floating glass markup editor, made for KDE Plasma (local build)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/TheRoben-Dev/Screening'
+license=('MIT')
+depends=('qt6-base' 'qt6-multimedia' 'kwindowsystem' 'kguiaddons' 'layer-shell-qt' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja' 'extra-cmake-modules')
+optdepends=('tesseract: Capture Text' 'xdg-desktop-portal-kde: portal capture' 'wl-clipboard: clipboard fallback')
+
+build() {
+  cmake -S "$SCREENING_SOURCE/linux" -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr \
+    -DSCREENING_PACKAGED=ON -DSCREENING_BUILD_TESTS=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$SCREENING_SOURCE/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

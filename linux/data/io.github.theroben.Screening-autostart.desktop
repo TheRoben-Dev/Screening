@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Screening
+Comment=Screenshot tool in the system tray
+Exec=screening --tray
+TryExec=screening
+Icon=io.github.theroben.Screening
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,81 @@
+.TH SCREENING 1 "2026-11-30" "Screening 1.1.2" "User Commands"
+.SH NAME
+screening \- capture, mark up and share screenshots
+.SH SYNOPSIS
+.B screening
+[\fB\-\-region\fR | \fB\-\-fullscreen\fR | \fB\-\-window\fR | \fB\-\-text\fR | \fB\-\-clipboard\-only\fR]
+[\fB\-\-delay\fR \fIs\fR] [\fB\-\-output\fR \fIpath\fR] [\fB\-\-after\fR \fIaction\fR] [\fB\-\-no\-shadow\fR]
+.br
+.B screening
+[\fB\-\-open\-editor\fR] \fIfile\fR
+.br
+.B screening
+[\fB\-\-tray\fR | \fB\-\-settings\fR | \fB\-\-quit\fR]
+.SH DESCRIPTION
+Screening captures the screen, saves a PNG, copies it to the clipboard and opens a markup editor.
+One instance runs per session; further invocations pass their request to it over D\-Bus
+(\fBio.github.theroben.Screening\fR) and, for captures, wait until it has finished.
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-region
+Drag out a selection on a frozen screen.
+.TP
+.BR \-f ", " \-\-fullscreen
+Capture the active screen.
+.TP
+.BR \-w ", " \-\-window
+Pick a window.
+.TP
+.B \-\-text
+Select an area and copy the text in it (Tesseract).
+.TP
+.BR \-c ", " \-\-clipboard\-only
+Copy only: no file, no editor. Combine with a mode, or use the mode set in Settings.
+.TP
+.BR \-d ", " \-\-delay " " \fIseconds\fR
+Wait first (0\-600).
+.TP
+.BR \-o ", " \-\-output " " \fIpath\fR
+Save to this file or into this folder. The saved path is printed on standard output.
+.TP
+.BR \-\-after " " \fIeditor\fR|\fIthumbnail\fR|\fInothing\fR
+What follows the capture, overriding Settings.
+.TP
+.BR \-\-shadow ", " \-\-no\-shadow
+Force the drop shadow on or off.
+.TP
+.BR \-e ", " \-\-open\-editor " " \fIfile\fR
+Open an image in the editor. A bare file argument does the same.
+.TP
+.B \-\-tray
+Start in the system tray and wait. Used by autostart and D\-Bus activation.
+.TP
+.B \-\-settings
+Open Settings.
+.TP
+.B \-\-quit
+Quit the running instance.
+.SH EXIT STATUS
+0 on success or cancel, 1 when the capture failed, 2 for bad arguments.
+.SH FILES
+.TP
+.I ~/.config/screening/screening.conf
+User settings.
+.TP
+.I /etc/xdg/screening/screening.conf
+Distribution defaults, read for any key the user hasn't set.
+.TP
+.I /usr/share/screening/packaged
+Marks a package manager install; turns the self\-updater off.
+.SH ENVIRONMENT
+.TP
+.B SCREENING_CAPTURE_BACKEND
+Force \fIkwin\fR, \fIportal\fR or \fIx11\fR.
+.TP
+.B SCREENING_PACKAGED
+1 turns the updater off, 0 turns it on.
+.TP
+.B SCREENING_REDUCE_MOTION
+1 replaces the ripple with a soft flash.
+.SH SEE ALSO
+https://github.com/TheRoben-Dev/Screening/blob/main/docs/INTEGRATION.md

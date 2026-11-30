@@ -1,0 +1,45 @@
+name: Linux
+
+on:
+  push:
+    paths: ["linux/**", "Screening/Resources/**", ".github/workflows/linux.yml"]
+  pull_request:
+    paths: ["linux/**", "Screening/Resources/**", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+jobs:
+  arch:
+    name: Build and test on Arch (Qt 6 + KF6)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules \
+            qt6-base qt6-multimedia kwindowsystem kguiaddons layer-shell-qt namcap
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DSCREENING_PACKAGED=ON
+      - name: Check Plasma integration was found
+        shell: bash
+        run: |
+          cmake -S linux -B build | tee configure.log
+          grep -q "KF6WindowSystem: 1  KF6GuiAddons: 1  LayerShellQt: 1" configure.log
+      - name: Build
+        run: cmake --build build -- -k 0
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install into a staging folder
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build
+          find stage -type f | sort
+          desktop-file-validate stage/usr/share/applications/io.github.theroben.Screening.desktop || true
+      - name: Build the Arch package
+        run: |
+          useradd -m builder
+          cp -r linux/packaging/arch /home/builder/pkg
+          cp -r . /home/builder/src
+          chown -R builder /home/builder
+          cd /home/builder/pkg
+          sudo -u builder env SCREENING_SOURCE=/home/builder/src makepkg --noconfirm --nodeps -p PKGBUILD.local
+          namcap *.pkg.tar.zst || true
