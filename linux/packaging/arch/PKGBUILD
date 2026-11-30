@@ -1,0 +1,49 @@
+# Maintainer: TheRoben-Dev <https://github.com/TheRoben-Dev>
+#
+# Builds the Linux version of Screening from a tagged release (tag v$pkgver).
+# The package marks itself as packaged (/usr/share/screening/packaged), which turns the
+# in-app updater off: updates arrive through pacman.
+
+pkgname=screening
+pkgver=1.1.2
+pkgrel=1
+pkgdesc='Screenshot tool with a floating glass markup editor, made for KDE Plasma'
+arch=('x86_64' 'aarch64')
+url='https://github.com/TheRoben-Dev/Screening'
+license=('MIT')
+depends=(
+  'qt6-base'        # Widgets, D-Bus, network, OpenGL
+  'qt6-multimedia'  # Capture sounds
+  'kwindowsystem'   # Blur behind the glass toolbar, window activation on Wayland
+  'kguiaddons'      # Clipboard writes on Wayland without focus
+  'layer-shell-qt'  # Overlay, pins and messages above all windows on Wayland
+  'hicolor-icon-theme'
+)
+makedepends=('cmake' 'ninja' 'extra-cmake-modules')
+optdepends=(
+  'tesseract: Capture Text (on-device OCR)'
+  'tesseract-data-eng: English text for Capture Text'
+  'xdg-desktop-portal-kde: capture outside KWin through the Screenshot portal'
+  'wl-clipboard: clipboard fallback on Wayland without kguiaddons'
+  'sound-theme-freedesktop: the default shutter sound'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP') # Fill in with updpkgsums once the tag is published.
+
+build() {
+  cmake -S "Screening-$pkgver/linux" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DSCREENING_PACKAGED=ON \
+    -DSCREENING_BUILD_TESTS=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "Screening-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
