@@ -272,7 +272,7 @@ covers both platforms.
 
 ```bash
 cd linux/packaging/arch
-updpkgsums      # once the release tag exists
+updpkgsums      # after bumping pkgver for a new tag
 makepkg -si
 ```
 
