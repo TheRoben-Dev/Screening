@@ -21,7 +21,10 @@ jobs:
       - name: Configure
         run: cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr -DSCREENING_PACKAGED=ON
       - name: Check Plasma integration was found
-        run: grep -q "KF6WindowSystem: 1  KF6GuiAddons: 1  LayerShellQt: 1" <(cmake -S linux -B build 2>&1)
+        shell: bash
+        run: |
+          cmake -S linux -B build | tee configure.log
+          grep -q "KF6WindowSystem: 1  KF6GuiAddons: 1  LayerShellQt: 1" configure.log
       - name: Build
         run: cmake --build build
       - name: Test
