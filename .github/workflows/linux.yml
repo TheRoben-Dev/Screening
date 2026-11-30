@@ -26,7 +26,7 @@ jobs:
           cmake -S linux -B build | tee configure.log
           grep -q "KF6WindowSystem: 1  KF6GuiAddons: 1  LayerShellQt: 1" configure.log
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0
       - name: Test
         run: ctest --test-dir build --output-on-failure
       - name: Install into a staging folder

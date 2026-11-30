@@ -1,5 +1,6 @@
 #include "Settings.h"
 
+#include <QFile>
 #include <QDir>
 #include <QStandardPaths>
 

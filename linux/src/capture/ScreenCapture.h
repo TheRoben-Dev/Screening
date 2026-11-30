@@ -2,6 +2,7 @@
 
 #include "app/Types.h"
 
+#include <QPointer>
 #include <QObject>
 #include <functional>
 #include <optional>

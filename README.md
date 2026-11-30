@@ -217,8 +217,8 @@ The person directing the project used the app and gave feedback throughout, but 
 
 The `linux/` folder holds a native Qt 6 port that matches the macOS features, made first for KDE Plasma 6 on
 Wayland. See [linux/README.md](linux/README.md) to build it, and [docs/INTEGRATION.md](docs/INTEGRATION.md) for
-the command line, D-Bus API, shortcuts and packaging that a distribution hooks into. It shares this repository's
-release tags, so a `v<version>` tag covers both.
+the command line, D-Bus API, shortcuts and packaging that a distribution hooks into. From 1.1.3 on it shares this
+repository's release tags, so a `v<version>` tag covers both. The first Linux release is `linux-v1.1.2`.
 
 ## License
 

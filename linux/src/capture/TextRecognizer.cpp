@@ -1,5 +1,6 @@
 #include "TextRecognizer.h"
 
+#include <QHash>
 #include <QLocale>
 #include <QProcess>
 #include <QStandardPaths>

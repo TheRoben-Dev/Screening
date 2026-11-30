@@ -266,11 +266,13 @@ It is **off** and hidden when either is true:
 
 ## Packaging (Arch)
 
-`linux/packaging/arch/PKGBUILD` builds the tagged release:
+`linux/packaging/arch/PKGBUILD` builds the tagged release. The first Linux release is tagged
+`linux-v1.1.2`, since the macOS `v1.1.2` tag came before the port. From 1.1.3 on, one `v<version>` tag
+covers both platforms.
 
 ```bash
 cd linux/packaging/arch
-updpkgsums      # once the v<version> tag exists
+updpkgsums      # once the release tag exists
 makepkg -si
 ```
 

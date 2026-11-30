@@ -1,5 +1,6 @@
 #include "Platform.h"
 
+#include <QFileInfo>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDir>

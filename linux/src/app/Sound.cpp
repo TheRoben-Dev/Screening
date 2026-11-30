@@ -1,5 +1,6 @@
 #include "Sound.h"
 
+#include <QHash>
 #include <QAudioOutput>
 #include <QCoreApplication>
 #include <QFile>
