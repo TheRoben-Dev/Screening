@@ -76,8 +76,6 @@ struct EditorToolbarContent: View {
                 doneButton
         }
         .fixedSize()
-        // One set of crosshairs for the whole strip, so the groups don't each sprout four.
-        .crosshairCorners(outset: 7, arm: 4, color: nightgrid ? Nightgrid.paper3 : .clear)
         .background { shortcuts }
         .animation(.smooth(duration: 0.25), value: model.tool)
         .animation(.smooth(duration: 0.3), value: model.showsAllTools)

@@ -233,9 +233,13 @@ void EditorToolbar::layoutGroups()
 QRegion EditorToolbar::glassRegion() const
 {
     QRegion region;
+    const bool square = Nightgrid::active();
     for (const Group &group : m_groups) {
         QPainterPath path;
-        path.addRoundedRect(group.rect, kHeight / 2, kHeight / 2);
+        if (square)
+            path.addRect(group.rect);
+        else
+            path.addRoundedRect(group.rect, kHeight / 2, kHeight / 2);
         region += QRegion(path.toFillPolygon().toPolygon());
     }
     return region;
@@ -253,6 +257,10 @@ const EditorToolbar::Item *EditorToolbar::itemAt(QPointF pos) const
 void EditorToolbar::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    if (Nightgrid::active()) {
+        paintNightgrid(p);
+        return;
+    }
     p.setRenderHint(QPainter::Antialiasing);
     const bool dark = Glass::isDark(this);
     const QColor fg = Glass::foreground(dark);
@@ -322,6 +330,63 @@ void EditorToolbar::paintEvent(QPaintEvent *)
                 p.setBrush(Qt::NoBrush);
                 p.drawPath(pill);
                 p.setPen(Qt::white);
+                p.drawText(item.rect, Qt::AlignCenter, item.label);
+                break;
+            }
+            }
+            ++index;
+        }
+    }
+}
+
+void EditorToolbar::paintNightgrid(QPainter &p)
+{
+    int index = 0;
+    for (const Group &group : m_groups) {
+        if (!group.plain)
+            Nightgrid::panel(p, group.rect);
+        for (const Item &item : group.items) {
+            const bool hovered = index == m_hover && item.enabled;
+            const bool pressed = index == m_pressed && item.enabled;
+            QColor ink = item.enabled ? Nightgrid::paper() : Nightgrid::paper3();
+            const QRectF cell = item.rect.adjusted(1, 1, -1, -1);
+            switch (item.kind) {
+            case Kind::Icon:
+                // Active is inverted, not coloured: Paper ground, Ink glyph.
+                if (item.checked || pressed) {
+                    p.fillRect(cell, Nightgrid::paper());
+                    ink = Nightgrid::ink0();
+                } else if (hovered) {
+                    p.fillRect(cell, Nightgrid::ink2());
+                }
+                p.setRenderHint(QPainter::Antialiasing);
+                paintIcon(p, item.icon, item.rect.adjusted(8, 8, -8, -8), ink);
+                p.setRenderHint(QPainter::Antialiasing, false);
+                break;
+            case Kind::Color: {
+                if (hovered)
+                    p.fillRect(cell, Nightgrid::ink2());
+                const QRectF swatch = QRectF(0, 0, 16, 16).translated(item.rect.center() - QPointF(8, 8));
+                p.fillRect(swatch, colorValue(m_model->color()));
+                p.setPen(QPen(Nightgrid::rule(), 1));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(swatch.adjusted(0, 0, -1, -1));
+                break;
+            }
+            case Kind::Label:
+                if (hovered || pressed)
+                    p.fillRect(cell, pressed ? Nightgrid::paper() : Nightgrid::ink2());
+                p.setFont(Nightgrid::mono(11, true));
+                p.setPen(pressed ? Nightgrid::ink0() : ink);
+                p.drawText(item.rect, Qt::AlignCenter, item.label);
+                break;
+            case Kind::Done: {
+                QColor fill = Nightgrid::signal();
+                if (pressed)
+                    fill = fill.darker(115);
+                p.fillRect(item.rect.toAlignedRect(), fill);
+                p.setFont(Nightgrid::mono(12, true));
+                p.setPen(Nightgrid::paper());
                 p.drawText(item.rect, Qt::AlignCenter, item.label);
                 break;
             }
@@ -423,6 +488,10 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        if (Nightgrid::active()) {
+            paintNightgrid(p);
+            return;
+        }
         const bool dark = Glass::isDark(this);
         QPainterPath shape;
         shape.addRoundedRect(QRectF(rect()).adjusted(2, 2, -2, -4), 20, 20);
@@ -451,6 +520,36 @@ protected:
             p.setPen(Qt::NoPen);
             p.setBrush(Glass::foreground(dark));
             p.drawEllipse(r.center(), d / 2, d / 2);
+        }
+    }
+
+    /// Square swatches and size blocks on Ink 0, the current ones framed in Paper.
+    void paintNightgrid(QPainter &p)
+    {
+        p.setRenderHint(QPainter::Antialiasing, false);
+        const QRectF body = QRectF(rect()).adjusted(2, 2, -2, -4);
+        Nightgrid::panel(p, body, 1.0);
+        Nightgrid::crosshairs(p, body.adjusted(4, 4, -4, -4), 0, 3, Nightgrid::paper3());
+        const QList<AnnotationColor> colors = allAnnotationColors();
+        for (int i = 0; i < colors.size(); ++i) {
+            const QRect r = colorRect(i).adjusted(2, 2, -2, -2).toAlignedRect();
+            p.fillRect(r, colorValue(colors[i]));
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(colors[i] == m_model->color() ? Nightgrid::paper() : Nightgrid::rule(), 1));
+            if (colors[i] == m_model->color())
+                p.drawRect(r.adjusted(-3, -3, 2, 2));
+            else
+                p.drawRect(r.adjusted(0, 0, -1, -1));
+        }
+        const QList<StrokeSize> sizes = {StrokeSize::Small, StrokeSize::Medium, StrokeSize::Large};
+        for (int i = 0; i < 3; ++i) {
+            const QRectF r = sizeRect(i);
+            const bool current = sizes[i] == m_model->size();
+            if (current)
+                p.fillRect(r.adjusted(2, 0, -2, 0), Nightgrid::ink2());
+            const qreal d = strokePoints(sizes[i]) + 3;
+            p.fillRect(QRectF(r.center() - QPointF(d / 2, d / 2), QSizeF(d, d)),
+                       current ? Nightgrid::paper() : Nightgrid::paper3());
         }
     }
 

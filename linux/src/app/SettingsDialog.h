@@ -21,4 +21,10 @@ private:
     QCheckBox *m_login;
     QComboBox *m_clipboardMode;
     QCheckBox *m_updates = nullptr;
+    QComboBox *m_theme;
+    /// Each group with its plain title, so Nightgrid can index them ("01  CAPTURE").
+    QList<QPair<class QGroupBox *, QString>> m_groups;
+    bool m_styledNightgrid = false;
+
+    void applyTheme();
 };

@@ -1,8 +1,11 @@
 #include "SelectionOverlay.h"
 
 #include "app/Platform.h"
+#include "editor/Glass.h"
 
 #include <QConicalGradient>
+#include <QFontMetricsF>
+#include <QRegion>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QPainter>
@@ -97,7 +100,8 @@ void SelectionOverlay::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     m_clock.start();
-    if (!Platform::reducesMotion())
+    // Nightgrid has nothing that moves on its own, so it needs no animation timer.
+    if (!Platform::reducesMotion() && !Nightgrid::active())
         m_animation.start();
 }
 
@@ -129,6 +133,10 @@ void SelectionOverlay::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.drawImage(rect(), m_image);
+    if (Nightgrid::active()) {
+        paintNightgrid(p);
+        return;
+    }
 
     const QRect sel = selection();
     const qreal radius = sel.isEmpty() ? 0 : std::min<qreal>(12, std::min(sel.width(), sel.height()) / 2.0);
@@ -202,6 +210,62 @@ void SelectionOverlay::paintEvent(QPaintEvent *)
     p.drawRoundedRect(badge, badge.height() / 2, badge.height() / 2);
     p.setPen(Qt::white);
     p.drawText(badge, Qt::AlignCenter, size);
+}
+
+/// A survey frame instead of the light show: Ink 0 dims the screen, a square 1 px Paper hairline with
+/// crosshairs on its outer corners marks the selection, a red square marks the point being dragged,
+/// and the size is a mono readout.
+void SelectionOverlay::paintNightgrid(QPainter &p)
+{
+    p.setRenderHint(QPainter::Antialiasing, false);
+    const QRect sel = selection();
+    QColor dim = Nightgrid::ink0();
+    dim.setAlphaF(0.55);
+    QRegion shade(rect());
+    if (!sel.isEmpty())
+        shade -= QRegion(sel);
+    for (const QRect &r : shade)
+        p.fillRect(r, dim);
+
+    if (sel.isEmpty()) {
+        const QString hint = tr("Drag to capture  ·  Esc to cancel");
+        p.setFont(Nightgrid::mono(11, true));
+        const QRectF text = p.fontMetrics().boundingRect(hint).adjusted(-16, -9, 16, 9);
+        const QRectF slip(QPointF(std::round((width() - text.width()) / 2), 48), text.size());
+        Nightgrid::panel(p, slip, 0.94);
+        Nightgrid::crosshairs(p, slip, 5, 4, Nightgrid::paper3());
+        p.setPen(Nightgrid::paper());
+        p.drawText(slip, Qt::AlignCenter, hint);
+        return;
+    }
+
+    p.setPen(QPen(Nightgrid::paper(), 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(sel.adjusted(0, 0, -1, -1));
+    Nightgrid::crosshairs(p, QRectF(sel), 7, 5, Nightgrid::paper());
+    if (m_dragging)
+        p.fillRect(QRectF(m_current - QPointF(2.5, 2.5), QSizeF(5, 5)), Nightgrid::signal());
+
+    const qreal scale = m_image.devicePixelRatio();
+    const QString label = tr("Area");
+    const QString size = QStringLiteral("%1 × %2").arg(qRound(sel.width() * scale)).arg(qRound(sel.height() * scale));
+    const QFont labelFont = Nightgrid::mono(10);
+    const QFont valueFont = Nightgrid::mono(12, true, false);
+    const qreal labelWidth = QFontMetricsF(labelFont).horizontalAdvance(label.toUpper());
+    const qreal valueWidth = QFontMetricsF(valueFont).horizontalAdvance(size);
+    QRectF badge(0, 0, std::ceil(labelWidth + valueWidth + 30), 26);
+    QPointF at(std::round(sel.center().x() - badge.width() / 2), sel.bottom() + 16);
+    if (at.y() + badge.height() > height() - 8)
+        at.setY(sel.bottom() - badge.height() - 16);
+    at.setX(std::clamp<qreal>(at.x(), 8, width() - badge.width() - 8));
+    badge.moveTopLeft(at);
+    Nightgrid::panel(p, badge, 0.94);
+    p.setFont(labelFont);
+    p.setPen(Nightgrid::paper3());
+    p.drawText(badge.adjusted(10, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
+    p.setFont(valueFont);
+    p.setPen(Nightgrid::paper());
+    p.drawText(badge.adjusted(0, 0, -10, 0), Qt::AlignVCenter | Qt::AlignRight, size);
 }
 
 void SelectionOverlay::mousePressEvent(QMouseEvent *event)

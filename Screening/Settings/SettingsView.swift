@@ -164,26 +164,7 @@ struct SettingsView: View {
                         NightgridToggleRow("Open at login", isOn: $launchAtLogin)
                         footnote("Every capture is saved here and copied to the clipboard.")
                     }
-                    section(2, "Appearance") {
-                        NightgridRow("Theme") {
-                            NightgridPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
-                        }
-                    }
-                }
-                .frame(width: 340)
-
-                VStack(alignment: .leading, spacing: 26) {
-                    section(3, "Shortcuts") {
-                        ForEach(Self.shortcutRows, id: \.action) { nightgridRecorderRow($0.action, title: $0.title) }
-                    }
-                    section(4, "Clipboard only") {
-                        nightgridRecorderRow(.clipboardOnly, title: "Shortcut")
-                        NightgridRow("Captures") {
-                            NightgridPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
-                        }
-                        footnote("Copies the capture and nothing else. No editor, no file.")
-                    }
-                    section(5, "Updates") {
+                    section(2, "Updates") {
                         NightgridToggleRow("Check automatically", isOn: $settings.checksForUpdates)
                         NightgridRow("Version") {
                             HStack(spacing: 10) {
@@ -194,6 +175,25 @@ struct SettingsView: View {
                             }
                         }
                         footnote("Looks for new releases on GitHub once a day. Nothing about you or your screenshots is sent.")
+                    }
+                }
+                .frame(width: 340)
+
+                VStack(alignment: .leading, spacing: 26) {
+                    section(3, "Appearance") {
+                        NightgridRow("Theme") {
+                            NightgridPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
+                        }
+                    }
+                    section(4, "Shortcuts") {
+                        ForEach(Self.shortcutRows, id: \.action) { nightgridRecorderRow($0.action, title: $0.title) }
+                    }
+                    section(5, "Clipboard only") {
+                        nightgridRecorderRow(.clipboardOnly, title: "Shortcut")
+                        NightgridRow("Captures") {
+                            NightgridPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
+                        }
+                        footnote("Copies the capture and nothing else. No editor, no file.")
                     }
                 }
                 .frame(width: 340)

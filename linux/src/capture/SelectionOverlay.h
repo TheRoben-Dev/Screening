@@ -6,6 +6,8 @@
 #include <QTimer>
 #include <QWidget>
 
+class QPainter;
+
 class SelectionOverlay;
 
 /// Full-screen surfaces showing the frozen desktop, one per screen, for dragging out a selection.
@@ -52,6 +54,7 @@ protected:
 
 private:
     QRect selection() const;
+    void paintNightgrid(QPainter &painter);
 
     SelectionSession *m_session;
     int m_index;

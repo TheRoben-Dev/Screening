@@ -158,6 +158,22 @@ private slots:
         QCOMPARE(settings.recents().first(), QStringLiteral("/tmp/6.png"));
     }
 
+    void themeSetting()
+    {
+        QTemporaryDir dir;
+        const QString system = dir.filePath(QStringLiteral("system.conf"));
+        Settings plain(dir.filePath(QStringLiteral("plain.conf")));
+        QVERIFY(plain.theme() == Theme::LiquidGlass); // Built-in default.
+        {
+            QSettings s(system, QSettings::IniFormat);
+            s.setValue(QStringLiteral("Appearance/theme"), QStringLiteral("Nightgrid"));
+        }
+        Settings settings(dir.filePath(QStringLiteral("user.conf")), system);
+        QVERIFY(settings.theme() == Theme::Nightgrid); // A distribution default, any case.
+        settings.setTheme(Theme::LiquidGlass);
+        QVERIFY(settings.theme() == Theme::LiquidGlass); // The user's choice wins.
+    }
+
     void commandLine()
     {
         CommandRequest r;

@@ -5,4 +5,10 @@
         <file alias="ScannerSweep.wav">../Screening/Resources/ScannerSweep.wav</file>
         <file alias="PhotoEject.wav">../Screening/Resources/PhotoEject.wav</file>
     </qresource>
+    <qresource prefix="/fonts">
+        <file alias="JetBrainsMono-Regular.ttf">../Screening/Resources/Fonts/JetBrainsMono-Regular.ttf</file>
+        <file alias="JetBrainsMono-Medium.ttf">../Screening/Resources/Fonts/JetBrainsMono-Medium.ttf</file>
+        <file alias="InstrumentSerif-Regular.ttf">../Screening/Resources/Fonts/InstrumentSerif-Regular.ttf</file>
+        <file alias="InstrumentSerif-Italic.ttf">../Screening/Resources/Fonts/InstrumentSerif-Italic.ttf</file>
+    </qresource>
 </RCC>

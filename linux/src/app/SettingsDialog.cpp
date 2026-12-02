@@ -7,6 +7,7 @@
 #include "capture/ScreenCapture.h"
 #include "capture/TextRecognizer.h"
 
+#include <QAbstractButton>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -14,6 +15,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -81,6 +83,23 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     footer->setEnabled(false);
     form->addRow(QString(), footer);
     root->addWidget(capture);
+
+    // Appearance
+    auto *appearance = new QGroupBox(tr("Appearance"));
+    auto *appearanceForm = new QFormLayout(appearance);
+    m_theme = new QComboBox;
+    m_theme->addItem(tr("Liquid Glass"), QStringLiteral("liquid-glass"));
+    m_theme->addItem(tr("Nightgrid"), QStringLiteral("nightgrid"));
+    appearanceForm->addRow(tr("Theme:"), m_theme);
+    auto *themeNote = new QLabel(tr("Nightgrid is a dark dossier look: square hairline frames, mono labels, one red signal."));
+    themeNote->setWordWrap(true);
+    themeNote->setEnabled(false);
+    appearanceForm->addRow(QString(), themeNote);
+    connect(m_theme, &QComboBox::activated, this, [this, &settings] {
+        settings.setTheme(m_theme->currentData().toString() == QLatin1String("nightgrid") ? Theme::Nightgrid
+                                                                                         : Theme::LiquidGlass);
+    });
+    root->addWidget(appearance);
 
     // Clipboard only
     auto *clipboard = new QGroupBox(tr("Copy to Clipboard Only"));
@@ -154,8 +173,79 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
     root->addWidget(buttons);
 
+    m_groups = {{capture, capture->title()}, {appearance, appearance->title()}, {clipboard, clipboard->title()},
+                {shortcuts, shortcuts->title()}, {updates, updates->title()}};
+
     load();
     connect(&settings, &Settings::changed, this, &SettingsDialog::load);
+}
+
+/// Nightgrid restyles the dialog with a style sheet: Ink 0 ground, Paper text, square 1 px Rule frames,
+/// indexed mono caps group titles, and checked boxes and pressed buttons inverted rather than coloured.
+/// Liquid Glass leaves the platform style alone.
+void SettingsDialog::applyTheme()
+{
+    const bool nightgrid = Settings::instance().theme() == Theme::Nightgrid;
+    if (nightgrid == m_styledNightgrid && !styleSheet().isEmpty() == nightgrid)
+        return;
+    m_styledNightgrid = nightgrid;
+    for (int i = 0; i < m_groups.size(); ++i)
+        m_groups[i].first->setTitle(nightgrid ? QStringLiteral("%1   %2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(m_groups[i].second.toUpper())
+                                              : m_groups[i].second);
+    // Square controls get a fixed height of their own, which the form then makes room for.
+    for (QWidget *control : findChildren<QComboBox *>())
+        control->setMinimumHeight(nightgrid ? 28 : 0);
+    for (QWidget *control : findChildren<QPushButton *>())
+        control->setMinimumHeight(nightgrid ? 28 : 0);
+    for (QWidget *control : findChildren<QCheckBox *>())
+        control->setMinimumHeight(nightgrid ? 30 : 0);
+    // The square controls are taller than the platform's, so give the form rows room to breathe.
+    for (const auto &group : std::as_const(m_groups))
+        if (auto *form = qobject_cast<QFormLayout *>(group.first->layout()))
+            form->setVerticalSpacing(nightgrid ? 10 : -1);
+    if (!nightgrid) {
+        setStyleSheet(QString());
+        adjustSize();
+        return;
+    }
+    setStyleSheet(QStringLiteral(R"(
+        QDialog { background: #050506; }
+        QWidget { color: #ECEAE5; font-size: 13px; }
+        QLabel:disabled, QCheckBox:disabled { color: #5E5C58; }
+        QGroupBox {
+            border: none; border-top: 1px solid #3A3A40; border-radius: 0;
+            margin-top: 22px; padding-top: 12px;
+        }
+        QGroupBox::title {
+            subcontrol-origin: margin; subcontrol-position: top left; left: 0; padding: 0 12px 0 0;
+            background: #050506; color: #5E5C58;
+            font-family: "JetBrains Mono"; font-size: 10px; letter-spacing: 2px;
+        }
+        QPushButton, QComboBox {
+            background: transparent; border: 1px solid #3A3A40; border-radius: 0;
+            padding: 0 10px;
+            font-family: "JetBrains Mono"; font-size: 11px; font-weight: 500; letter-spacing: 1px;
+        }
+        QPushButton:hover, QComboBox:hover { background: #131316; }
+        QPushButton:pressed { background: #ECEAE5; color: #050506; }
+        QComboBox::drop-down { border: none; width: 18px; }
+        QComboBox QAbstractItemView {
+            background: #050506; border: 1px solid #3A3A40; selection-background-color: #ECEAE5;
+            selection-color: #050506; outline: 0;
+        }
+        QCheckBox { spacing: 10px; }
+        QCheckBox::indicator { width: 12px; height: 12px; border: 1px solid #5E5C58; border-radius: 0; background: transparent; }
+        QCheckBox::indicator:checked { background: #ECEAE5; border-color: #ECEAE5; }
+        QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
+        QDialogButtonBox QPushButton { min-width: 72px; }
+        code { font-family: "JetBrains Mono"; }
+    )"));
+    // Square buttons carry text only; the platform icon would sit oddly in a hairline box.
+    if (auto *box = findChild<QDialogButtonBox *>())
+        for (QAbstractButton *button : box->buttons())
+            button->setIcon(QIcon());
+    // The restyled controls are taller, so let the window grow to fit them.
+    adjustSize();
 }
 
 void SettingsDialog::load()
@@ -169,6 +259,8 @@ void SettingsDialog::load()
     m_sound->setCurrentIndex(std::max(0, m_sound->findData(settings.captureSound())));
     m_login->setChecked(Platform::launchesAtLogin());
     m_clipboardMode->setCurrentIndex(m_clipboardMode->findData(toString(settings.clipboardMode())));
+    m_theme->setCurrentIndex(settings.theme() == Theme::Nightgrid ? 1 : 0);
+    applyTheme();
     if (m_updates) {
         const QSignalBlocker d(m_updates);
         m_updates->setChecked(settings.checksForUpdates());
