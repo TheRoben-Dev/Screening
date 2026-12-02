@@ -117,8 +117,7 @@ private struct ThumbnailView: View {
             .scaledToFit()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(8)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .modifier(ThumbnailSurface())
             .onTapGesture(perform: onOpen)
             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
             .overlay(alignment: .topTrailing) {
@@ -138,17 +137,50 @@ private struct ThumbnailView: View {
     }
 }
 
-private func floatingButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Image(systemName: symbol)
-            .font(.system(size: 10, weight: .bold))
-            .frame(width: 22, height: 22)
-            .contentShape(Circle())
+/// Glass with rounded corners, or in Nightgrid a square Ink 0 mat with a hairline and corner crosshairs,
+/// drawn inside the panel's edge so nothing is clipped.
+private struct ThumbnailSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        if AppTheme.isNightgrid {
+            content
+                .background { HairlinePanel(opacity: 1).padding(4) }
+                .overlay { Crosshairs(arm: 4).stroke(Nightgrid.paper3, lineWidth: 1).padding(4).allowsHitTesting(false) }
+                .contentShape(Rectangle())
+        } else {
+            content
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
     }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: .circle)
-    .help(title)
-    .accessibilityLabel(title)
+}
+
+@ViewBuilder
+private func floatingButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+    if AppTheme.isNightgrid {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .regular))
+                .foregroundStyle(Nightgrid.paper)
+                .frame(width: 22, height: 22)
+                .background(Nightgrid.ink0)
+                .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    } else {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 22, height: 22)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .help(title)
+        .accessibilityLabel(title)
+    }
 }
 
 // MARK: Pin
@@ -173,7 +205,8 @@ final class PinnedImage {
 
         panel = makeFloatingPanel(size: size)
         panel.level = .floating
-        panel.hasShadow = true
+        // Nightgrid replaces the shadow with a hairline frame.
+        panel.hasShadow = !AppTheme.isNightgrid
         panel.isMovableByWindowBackground = true
         panel.setFrameOrigin(CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
 
@@ -201,6 +234,11 @@ private struct PinnedView: View {
     var body: some View {
         Image(nsImage: image)
             .resizable()
+            .overlay {
+                if AppTheme.isNightgrid {
+                    Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1).allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 if isHovering {
                     floatingButton("xmark", "Unpin", action: onClose).padding(6)
@@ -222,14 +260,7 @@ enum GlassMessage {
 
     static func show(_ text: String) {
         panel?.orderOut(nil)
-        let label = Text(text)
-            .font(.system(size: 14, weight: .medium))
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .glassEffect(.regular, in: .capsule)
-            .fixedSize()
-            .padding(8)
-        let hosting = NSHostingView(rootView: label)
+        let hosting = NSHostingView(rootView: MessageLabel(text: text))
         let size = hosting.fittingSize
         let new = makeFloatingPanel(size: size)
         new.level = .statusBar
@@ -244,6 +275,34 @@ enum GlassMessage {
             guard panel === new else { return }
             new.orderOut(nil)
             panel = nil
+        }
+    }
+}
+
+private struct MessageLabel: View {
+    let text: String
+
+    var body: some View {
+        if AppTheme.isNightgrid {
+            // A dossier slip: red square for "now", the message in mono caps, crosshairs on the corners.
+            HStack(spacing: 12) {
+                LiveDot(size: 6, blinks: false)
+                CapsLabel(text, size: 11, color: Nightgrid.paper, medium: true)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .hairlinePanel(opacity: 1)
+            .crosshairCorners(outset: 5, arm: 4)
+            .fixedSize()
+            .padding(12)
+        } else {
+            Text(text)
+                .font(.system(size: 14, weight: .medium))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .glassEffect(.regular, in: .capsule)
+                .fixedSize()
+                .padding(8)
         }
     }
 }

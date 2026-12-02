@@ -143,11 +143,20 @@ final class OverlayView: NSView {
     private let shimmerGradient = CAGradientLayer()
     private let badge = NSHostingView(rootView: SizeBadge(text: ""))
 
+    // Nightgrid swaps the light show for a survey frame: a 1 px hairline, crosshairs on its outer
+    // corners and one red square at the point being dragged. Nothing moves on its own.
+    private let nightgrid = AppTheme.isNightgrid
+    private let hairline = CAShapeLayer()
+    private let crosshairs = CAShapeLayer()
+    private let nowMark = CALayer()
+    private var livePoint: CGPoint?
+
     var selection: CGRect? {
         didSet {
             guard selection != oldValue else { return }
             // Hovering glides between windows. Dragging has to track the pointer exactly.
-            updateLayers(animated: owner?.mode == .window && oldValue != nil && selection != nil)
+            // Nightgrid cuts straight to the new frame: its motion budget has no room for a glide.
+            updateLayers(animated: !nightgrid && owner?.mode == .window && oldValue != nil && selection != nil)
         }
     }
 
@@ -170,6 +179,10 @@ final class OverlayView: NSView {
 
     private func setUpLayers() {
         guard let root = layer else { return }
+        if nightgrid {
+            setUpNightgridLayers(root)
+            return
+        }
 
         dim.fillColor = NSColor.black.withAlphaComponent(0.32).cgColor
         dim.fillRule = .evenOdd
@@ -223,6 +236,60 @@ final class OverlayView: NSView {
         addSubview(badge)
     }
 
+    private func setUpNightgridLayers(_ root: CALayer) {
+        dim.fillColor = Nightgrid.AppKit.ink0.withAlphaComponent(0.55).cgColor
+        dim.fillRule = .evenOdd
+        root.addSublayer(dim)
+
+        hairline.fillColor = nil
+        hairline.strokeColor = Nightgrid.AppKit.paper.cgColor
+        hairline.lineWidth = 1
+        root.addSublayer(hairline)
+
+        crosshairs.fillColor = nil
+        crosshairs.strokeColor = Nightgrid.AppKit.paper.cgColor
+        crosshairs.lineWidth = 1
+        root.addSublayer(crosshairs)
+
+        nowMark.backgroundColor = Nightgrid.AppKit.signal.cgColor
+        nowMark.bounds = CGRect(x: 0, y: 0, width: 5, height: 5)
+        nowMark.isHidden = true
+        root.addSublayer(nowMark)
+
+        badge.isHidden = true
+        addSubview(badge)
+    }
+
+    private func updateNightgridLayers(visible: CGRect?) {
+        hairline.frame = bounds
+        crosshairs.frame = bounds
+        guard let visible else {
+            hairline.path = nil
+            crosshairs.path = nil
+            nowMark.isHidden = true
+            return
+        }
+        // Half-point inset keeps the 1 px line on whole pixels.
+        hairline.path = CGPath(rect: visible.insetBy(dx: 0.5, dy: 0.5), transform: nil)
+        let marks = CGMutablePath()
+        let gap: CGFloat = 7, arm: CGFloat = 5
+        for (x, y, dx, dy) in [(visible.minX, visible.minY, -1.0, -1.0), (visible.maxX, visible.minY, 1.0, -1.0),
+                               (visible.minX, visible.maxY, -1.0, 1.0), (visible.maxX, visible.maxY, 1.0, 1.0)] {
+            let center = CGPoint(x: x + dx * gap, y: y + dy * gap)
+            marks.move(to: CGPoint(x: center.x - arm, y: center.y))
+            marks.addLine(to: CGPoint(x: center.x + arm, y: center.y))
+            marks.move(to: CGPoint(x: center.x, y: center.y - arm))
+            marks.addLine(to: CGPoint(x: center.x, y: center.y + arm))
+        }
+        crosshairs.path = marks
+        if let livePoint, owner?.mode == .area {
+            nowMark.position = livePoint
+            nowMark.isHidden = false
+        } else {
+            nowMark.isHidden = true
+        }
+    }
+
     override func layout() {
         super.layout()
         updateLayers(animated: false)
@@ -244,6 +311,13 @@ final class OverlayView: NSView {
         let visible = selection.flatMap { $0.intersects(bounds) && $0.width >= 1 && $0.height >= 1 ? $0 : nil }
         let dimPath = CGMutablePath()
         dimPath.addRect(bounds)
+        if nightgrid {
+            if let visible { dimPath.addRect(visible) }
+            dim.path = dimPath
+            updateNightgridLayers(visible: visible)
+            if let visible { updateBadge(for: visible) } else { badge.isHidden = true }
+            return
+        }
         guard let visible else {
             dim.path = dimPath
             bloom.path = nil
@@ -275,7 +349,8 @@ final class OverlayView: NSView {
             return
         }
         let scale = frozen.shot.scale
-        badge.rootView = SizeBadge(text: "\(Int(selection.width * scale)) × \(Int(selection.height * scale))")
+        badge.rootView = SizeBadge(text: "\(Int(selection.width * scale)) × \(Int(selection.height * scale))",
+                                   nightgrid: nightgrid)
         let size = badge.fittingSize
         var origin = CGPoint(x: selection.midX - size.width / 2, y: selection.maxY + 8)
         if origin.y + size.height > bounds.maxY { origin.y = selection.maxY - size.height - 8 }
@@ -313,6 +388,7 @@ final class OverlayView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let dragStart else { return }
         let point = convert(event.locationInWindow, from: nil)
+        livePoint = point
         selection = CGRect(
             x: min(dragStart.x, point.x), y: min(dragStart.y, point.y),
             width: abs(point.x - dragStart.x), height: abs(point.y - dragStart.y)
@@ -324,7 +400,7 @@ final class OverlayView: NSView {
             owner?.clickedWindow(on: self)
             return
         }
-        defer { dragStart = nil }
+        defer { dragStart = nil; livePoint = nil }
         guard dragStart != nil, let selection else { return }
         // A stray click is not a selection, keep waiting for a real drag.
         guard selection.width >= 4, selection.height >= 4 else {
@@ -354,8 +430,27 @@ final class OverlayView: NSView {
 
 private struct SizeBadge: View {
     let text: String
+    var nightgrid = false
 
     var body: some View {
+        if nightgrid {
+            // A readout, not a pill: label and value in mono, square, on Ink 0.
+            HStack(spacing: 10) {
+                CapsLabel("Area", size: 9)
+                Text(text.uppercased())
+                    .font(Nightgrid.mono(12, medium: true))
+                    .foregroundStyle(Nightgrid.paper)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .hairlinePanel(opacity: 0.94)
+            .fixedSize()
+        } else {
+            glassBody
+        }
+    }
+
+    private var glassBody: some View {
         Text(text)
             .font(.system(size: 12, weight: .medium).monospacedDigit())
             .foregroundStyle(.white)

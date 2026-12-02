@@ -54,6 +54,8 @@ struct EditorToolbarContent: View {
     @Namespace private var glass
     @State private var showsStylePopover = false
 
+    private var nightgrid: Bool { AppTheme.isNightgrid }
+
     var body: some View {
         HStack(spacing: 10) {
                 if level == .minimal { toolsMenu } else { tools }
@@ -74,6 +76,8 @@ struct EditorToolbarContent: View {
                 doneButton
         }
         .fixedSize()
+        // One set of crosshairs for the whole strip, so the groups don't each sprout four.
+        .crosshairCorners(outset: 7, arm: 4, color: nightgrid ? Nightgrid.paper3 : .clear)
         .background { shortcuts }
         .animation(.smooth(duration: 0.25), value: model.tool)
         .animation(.smooth(duration: 0.3), value: model.showsAllTools)
@@ -120,28 +124,38 @@ struct EditorToolbarContent: View {
                     model.choose(tool)
                 } label: {
                     Image(systemName: tool.symbol)
+                        .fontWeight(nightgrid ? .light : nil)
                         .frame(width: 32, height: 32)
-                        .foregroundStyle(model.tool == tool ? Color.white : Color.primary)
+                        .foregroundStyle(toolForeground(selected: model.tool == tool))
                         .background {
                             if model.tool == tool {
-                                Circle()
-                                    .fill(Color.accentColor)
-                                    .matchedGeometryEffect(id: "tool", in: selection)
+                                // Nightgrid marks the active tool by inverting it, not with colour.
+                                if nightgrid {
+                                    Rectangle()
+                                        .fill(Nightgrid.paper)
+                                        .matchedGeometryEffect(id: "tool", in: selection)
+                                } else {
+                                    Circle()
+                                        .fill(Color.accentColor)
+                                        .matchedGeometryEffect(id: "tool", in: selection)
+                                }
                             }
                         }
-                        .contentShape(Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("\(tool.title) (\(String(tool.shortcut).uppercased()))")
                 .accessibilityLabel(tool.title)
             }
 
-            Divider().frame(height: 18).padding(.horizontal, 3)
+            separator.padding(.horizontal, 3)
 
             Button {
                 model.setShowsAllTools(!model.showsAllTools)
             } label: {
                 Image(systemName: model.showsAllTools ? "chevron.backward" : "ellipsis")
+                    .fontWeight(nightgrid ? .light : nil)
+                    .foregroundStyle(nightgrid ? Nightgrid.paper2 : Color.primary)
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())
                     .contentTransition(.symbolEffect(.replace))
@@ -151,7 +165,7 @@ struct EditorToolbarContent: View {
             .accessibilityLabel(model.showsAllTools ? "Fewer Tools" : "More Tools")
         }
         .padding(4)
-        .desktopGlass()
+        .toolbarSurface()
     }
 
     private var toolsMenu: some View {
@@ -174,7 +188,7 @@ struct EditorToolbarContent: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .desktopGlass()
+        .toolbarSurface()
         .help("Tool: \(model.tool.title)")
         .accessibilityLabel("Tool")
         .accessibilityValue(model.tool.title)
@@ -186,25 +200,23 @@ struct EditorToolbarContent: View {
         Button {
             showsStylePopover.toggle()
         } label: {
-            Circle()
-                .fill(Color(nsColor: model.color.nsColor))
-                .overlay { Circle().strokeBorder(.primary.opacity(0.2), lineWidth: 0.5) }
-                .frame(width: 20, height: 20)
+            swatch(model.color, size: nightgrid ? 16 : 20)
                 .frame(width: 40, height: 40)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .desktopGlass()
+        .toolbarSurface()
         .help("Color and Size")
         .accessibilityLabel("Color and Size")
         .popover(isPresented: $showsStylePopover, arrowEdge: .top) {
             HStack(spacing: 6) {
                 swatches
-                Divider().frame(height: 18).padding(.horizontal, 2)
+                separator.padding(.horizontal, 2)
                 sizes
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .modifier(NightgridPopover(isOn: nightgrid))
         }
     }
 
@@ -213,14 +225,15 @@ struct EditorToolbarContent: View {
             Button {
                 model.color = color
             } label: {
-                Circle()
-                    .fill(Color(nsColor: color.nsColor))
-                    .overlay { Circle().strokeBorder(.primary.opacity(0.2), lineWidth: 0.5) }
-                    .frame(width: 18, height: 18)
-                    .padding(2)
+                swatch(color, size: nightgrid ? 16 : 18)
+                    .padding(nightgrid ? 3 : 2)
                     .overlay {
                         if model.color == color {
-                            Circle().strokeBorder(Color.primary, lineWidth: 1.5)
+                            if nightgrid {
+                                Rectangle().strokeBorder(Nightgrid.paper, lineWidth: 1)
+                            } else {
+                                Circle().strokeBorder(Color.primary, lineWidth: 1.5)
+                            }
                         }
                     }
             }
@@ -234,8 +247,13 @@ struct EditorToolbarContent: View {
             Button {
                 model.setSize(size)
             } label: {
-                Circle()
-                    .fill(model.size == size ? Color.primary : Color.secondary.opacity(0.6))
+                Group {
+                    if nightgrid {
+                        Rectangle().fill(model.size == size ? Nightgrid.paper : Nightgrid.paper3)
+                    } else {
+                        Circle().fill(model.size == size ? Color.primary : Color.secondary.opacity(0.6))
+                    }
+                }
                     .frame(width: size.points + 3, height: size.points + 3)
                     .frame(width: 20, height: 28)
                     .contentShape(Rectangle())
@@ -251,18 +269,17 @@ struct EditorToolbarContent: View {
     private var cropControls: some View {
         if level == .full {
             HStack(spacing: 0) {
-                Button("Reset") { model.resetCrop() }
+                Button { model.resetCrop() } label: { cropLabel("Reset", prominent: false) }
                     .disabled(model.draftCrop == nil)
                     .padding(.horizontal, 14)
                     .frame(height: 40)
-                Divider().frame(height: 18)
-                Button("Apply") { model.applyCrop() }
-                    .fontWeight(.semibold)
+                separator
+                Button { model.applyCrop() } label: { cropLabel("Apply", prominent: true) }
                     .padding(.horizontal, 14)
                     .frame(height: 40)
             }
             .buttonStyle(.plain)
-            .desktopGlass()
+            .toolbarSurface()
         } else {
             HStack(spacing: 2) {
                 iconButton("arrow.counterclockwise", "Reset Crop") { model.resetCrop() }
@@ -270,7 +287,16 @@ struct EditorToolbarContent: View {
                 iconButton("checkmark", "Apply Crop") { model.applyCrop() }
             }
             .padding(4)
-            .desktopGlass()
+            .toolbarSurface()
+        }
+    }
+
+    @ViewBuilder
+    private func cropLabel(_ title: String, prominent: Bool) -> some View {
+        if nightgrid {
+            CapsLabel(title, size: 10, color: prominent ? Nightgrid.paper : Nightgrid.paper2, medium: true)
+        } else {
+            Text(title).fontWeight(prominent ? .semibold : nil)
         }
     }
 
@@ -285,13 +311,13 @@ struct EditorToolbarContent: View {
             Button(action: model.toggleShadow) {
                 shadowGlyph
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(model.showsShadow ? Color.white : Color.primary)
+                    .foregroundStyle(toolForeground(selected: model.showsShadow))
                     .background {
                         if model.showsShadow {
-                            Circle().fill(Color.accentColor)
+                            if nightgrid { Rectangle().fill(Nightgrid.paper) } else { Circle().fill(Color.accentColor) }
                         }
                     }
-                    .contentShape(Circle())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(model.showsShadow ? "Remove Shadow (S)" : "Add Shadow (S)")
@@ -300,7 +326,7 @@ struct EditorToolbarContent: View {
 
         }
         .padding(4)
-        .desktopGlass()
+        .toolbarSurface()
     }
 
     private var actions: some View {
@@ -310,7 +336,7 @@ struct EditorToolbarContent: View {
             iconButton("trash", "Delete Screenshot", action: onDelete)
         }
         .padding(4)
-        .desktopGlass()
+        .toolbarSurface()
     }
 
     private var moreMenu: some View {
@@ -332,41 +358,89 @@ struct EditorToolbarContent: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .desktopGlass()
+        .toolbarSurface()
         .help("More")
         .accessibilityLabel("More")
     }
 
     private func menuLabel(_ image: Image) -> some View {
         image
+            .fontWeight(nightgrid ? .light : nil)
+            .foregroundStyle(nightgrid ? Nightgrid.paper : Color.primary)
             .frame(width: 40, height: 40)
             .contentShape(Circle())
     }
 
     /// SF Symbols' "shadow" is a text-formatting glyph, so draw a card casting a shadow instead.
     private var shadowGlyph: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 3)
+        let radius: CGFloat = nightgrid ? 0 : 3
+        return ZStack {
+            RoundedRectangle(cornerRadius: radius)
                 .opacity(0.4)
                 .frame(width: 13, height: 11)
                 .offset(x: 2, y: 3)
-            RoundedRectangle(cornerRadius: 3)
+            RoundedRectangle(cornerRadius: radius)
                 .frame(width: 13, height: 11)
                 .offset(x: -1, y: -1)
         }
     }
 
+    /// In Nightgrid, Done is the toolbar's one Signal-red mark.
+    @ViewBuilder
     private var doneButton: some View {
-        Button("Done", action: onDone)
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+        if nightgrid {
+            Button(action: onDone) {
+                CapsLabel("Done", size: 11, color: Nightgrid.paper, medium: true)
+                    .padding(.horizontal, 18)
+                    .frame(height: 40)
+                    .background(Nightgrid.signal)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Done (⌘↩)")
+        } else {
+            Button("Done", action: onDone)
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+        }
+    }
+
+    private func toolForeground(selected: Bool) -> Color {
+        if nightgrid { return selected ? Nightgrid.ink0 : Nightgrid.paper }
+        return selected ? Color.white : Color.primary
+    }
+
+    @ViewBuilder
+    private var separator: some View {
+        if nightgrid {
+            Rectangle().fill(Nightgrid.rule).frame(width: 1, height: 18)
+        } else {
+            Divider().frame(height: 18)
+        }
+    }
+
+    @ViewBuilder
+    private func swatch(_ color: AnnotationColor, size: CGFloat) -> some View {
+        if nightgrid {
+            Rectangle()
+                .fill(Color(nsColor: color.nsColor))
+                .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+                .frame(width: size, height: size)
+        } else {
+            Circle()
+                .fill(Color(nsColor: color.nsColor))
+                .overlay { Circle().strokeBorder(.primary.opacity(0.2), lineWidth: 0.5) }
+                .frame(width: size, height: size)
+        }
     }
 
     private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .fontWeight(nightgrid ? .light : nil)
+                .foregroundStyle(nightgrid ? Nightgrid.paper : Color.primary)
                 .frame(width: 32, height: 32)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(title)
@@ -391,7 +465,32 @@ private struct DesktopGlass: NSViewRepresentable {
     }
 }
 
+/// The colour and size popover on Ink 0, dark, in Nightgrid. Untouched otherwise.
+private struct NightgridPopover: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content
+                .presentationBackground(Nightgrid.ink0)
+                .environment(\.colorScheme, .dark)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
+    /// The theme's surface for a toolbar group: glass, or a Nightgrid hairline panel.
+    @ViewBuilder
+    func toolbarSurface() -> some View {
+        if AppTheme.isNightgrid {
+            hairlinePanel()
+        } else {
+            desktopGlass()
+        }
+    }
+
     /// A capsule, or a circle for a square view, of glass behind the content.
     func desktopGlass() -> some View {
         background {
