@@ -31,8 +31,7 @@ optdepends=(
   'sound-theme-freedesktop: the default shutter sound'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
-# Filled in once the v$pkgver tag exists: updpkgsums, or sha256sum of the tag's tarball.
-sha256sums=('SKIP')
+sha256sums=('a73b82a3fc05f4878e5f6cd6a6ff26592b675dd7630da5a981b275a0668a5803')
 
 build() {
   cmake -S "$_dir/linux" -B build -G Ninja \
