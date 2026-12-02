@@ -31,6 +31,7 @@ final class AppSettings {
         static let clipboardMode = "clipboardMode"
         static let hotKeys = "hotKeys"
         static let checksForUpdates = "checksForUpdates"
+        static let theme = "theme"
     }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -64,6 +65,10 @@ final class AppSettings {
         }
     }
 
+    var theme: AppTheme {
+        didSet { defaults.set(theme.rawValue, forKey: Key.theme) }
+    }
+
     var checksForUpdates: Bool {
         didSet {
             defaults.set(checksForUpdates, forKey: Key.checksForUpdates)
@@ -93,6 +98,7 @@ final class AppSettings {
         addsShadow = defaults.bool(forKey: Key.addsShadow)
         checksForUpdates = defaults.bool(forKey: Key.checksForUpdates)
         captureSound = defaults.string(forKey: Key.captureSound).flatMap(CaptureSound.init(rawValue:)) ?? .tink
+        theme = defaults.string(forKey: Key.theme).flatMap(AppTheme.init(rawValue:)) ?? .liquidGlass
         clipboardMode = defaults.string(forKey: Key.clipboardMode).flatMap(CaptureMode.init(rawValue:)) ?? .area
 
         var combos: [CaptureAction: KeyCombo] = [:]

@@ -12,6 +12,7 @@ const char *kShadow = "General/addShadow";
 const char *kSound = "General/captureSound";
 const char *kClipboardMode = "General/clipboardOnlyMode";
 const char *kUpdates = "Updates/checkAutomatically";
+const char *kTheme = "Appearance/theme";
 const char *kRecents = "State/recents";
 
 QString expandHome(QString path)
@@ -113,6 +114,18 @@ CaptureMode Settings::clipboardMode() const
     return mode;
 }
 void Settings::setClipboardMode(CaptureMode value) { setValue(kClipboardMode, toString(value)); }
+
+Theme Settings::theme() const
+{
+    return value(kTheme, QStringLiteral("liquid-glass")).toString().trimmed().toLower() == QLatin1String("nightgrid")
+        ? Theme::Nightgrid
+        : Theme::LiquidGlass;
+}
+
+void Settings::setTheme(Theme value)
+{
+    setValue(kTheme, value == Theme::Nightgrid ? QStringLiteral("nightgrid") : QStringLiteral("liquid-glass"));
+}
 
 bool Settings::checksForUpdates() const { return value(kUpdates, true).toBool(); }
 void Settings::setChecksForUpdates(bool value) { setValue(kUpdates, value); }

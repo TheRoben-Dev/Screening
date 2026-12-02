@@ -66,6 +66,23 @@ void PinnedImage::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     const QRectF area = imageArea();
+    if (Nightgrid::active()) {
+        // No shadow: a 1 px hairline and crosshairs in the margin the shadow used to fill.
+        p.drawImage(area, m_image);
+        p.setRenderHint(QPainter::Antialiasing, false);
+        p.setPen(QPen(Nightgrid::rule(), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(area.toAlignedRect().adjusted(0, 0, -1, -1));
+        Nightgrid::crosshairs(p, area, 7, 4, Nightgrid::paper3());
+        if (m_hover) {
+            const QRect button = closeButton().toAlignedRect();
+            p.fillRect(button, Nightgrid::ink0());
+            p.drawRect(button.adjusted(0, 0, -1, -1));
+            p.setRenderHint(QPainter::Antialiasing);
+            paintIcon(p, Icon::Close, closeButton().adjusted(7, 7, -7, -7), Nightgrid::paper());
+        }
+        return;
+    }
     for (int i = kPad; i > 0; i -= 2) {
         QPainterPath shadow;
         shadow.addRoundedRect(area.adjusted(-i, -i + 4, i, i + 4).intersected(QRectF(rect())), 8 + i, 8 + i);
@@ -169,18 +186,30 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
         setAttribute(Qt::WA_DeleteOnClose);
+        m_nightgrid = Nightgrid::active();
         QFont f = font();
         f.setPixelSize(14);
         f.setWeight(QFont::Medium);
-        setFont(f);
+        setFont(m_nightgrid ? Nightgrid::mono(12, true) : f);
         const QSize text_ = fontMetrics().size(0, text);
-        resize(text_.width() + 48, text_.height() + 32);
+        // Nightgrid: room for the red square and for crosshairs outside the slip.
+        resize(text_.width() + (m_nightgrid ? 80 : 48), text_.height() + (m_nightgrid ? 44 : 32));
     }
 
 protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
+        if (m_nightgrid) {
+            // A dossier slip: red square for "now", the message in mono caps, crosshairs on the corners.
+            const QRectF slip = QRectF(rect()).adjusted(10, 10, -10, -10);
+            Nightgrid::panel(p, slip, 1.0);
+            Nightgrid::crosshairs(p, slip, 5, 4, Nightgrid::paper3());
+            p.fillRect(QRectF(slip.left() + 16, slip.center().y() - 3, 6, 6), Nightgrid::signal());
+            p.setPen(Nightgrid::paper());
+            p.drawText(slip.adjusted(34, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft, m_text);
+            return;
+        }
         p.setRenderHint(QPainter::Antialiasing);
         QPainterPath capsule;
         const QRectF r = QRectF(rect()).adjusted(4, 4, -4, -6);
@@ -193,6 +222,7 @@ protected:
 
 private:
     QString m_text;
+    bool m_nightgrid = false;
 };
 
 QPointer<MessageBubble> g_bubble;

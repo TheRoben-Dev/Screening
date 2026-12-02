@@ -57,3 +57,69 @@ void paint(QPainter &p, const QPainterPath &shape, bool dark, bool blurred, bool
 }
 
 }
+
+#include "app/Settings.h"
+
+#include <QFont>
+#include <QFontDatabase>
+
+namespace Nightgrid {
+
+bool active() { return Settings::instance().theme() == Theme::Nightgrid; }
+
+void loadFonts()
+{
+    for (const char *name : {"JetBrainsMono-Regular", "JetBrainsMono-Medium", "InstrumentSerif-Regular",
+                             "InstrumentSerif-Italic"})
+        QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/%1.ttf").arg(QLatin1String(name)));
+}
+
+QColor ink0() { return QColor(0x05, 0x05, 0x06); }
+QColor ink2() { return QColor(0x13, 0x13, 0x16); }
+QColor rule() { return QColor(0x3A, 0x3A, 0x40); }
+QColor paper3() { return QColor(0x5E, 0x5C, 0x58); }
+QColor paper2() { return QColor(0x9A, 0x98, 0x93); }
+QColor paper() { return QColor(0xEC, 0xEA, 0xE5); }
+QColor signal() { return QColor(0xE3, 0x26, 0x3C); }
+
+QFont mono(int pixelSize, bool medium, bool caps)
+{
+    QFont font(QStringLiteral("JetBrains Mono"));
+    font.setStyleHint(QFont::Monospace);
+    font.setPixelSize(pixelSize);
+    font.setWeight(medium ? QFont::Medium : QFont::Normal);
+    if (caps) {
+        font.setCapitalization(QFont::AllUppercase);
+        font.setLetterSpacing(QFont::AbsoluteSpacing, pixelSize * 0.2);
+    }
+    return font;
+}
+
+void panel(QPainter &p, const QRectF &rect, qreal opacity)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, false);
+    QColor fill = ink0();
+    fill.setAlphaF(opacity);
+    const QRect r = rect.toAlignedRect();
+    p.fillRect(r, fill);
+    p.setPen(QPen(rule(), 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(r.adjusted(0, 0, -1, -1));
+    p.restore();
+}
+
+void crosshairs(QPainter &p, const QRectF &rect, qreal outset, qreal arm, const QColor &color)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, false);
+    p.setPen(QPen(color, 1));
+    const QRectF r = rect.adjusted(-outset, -outset, outset, outset);
+    for (const QPointF &c : {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()}) {
+        p.drawLine(QPointF(c.x() - arm, c.y()), QPointF(c.x() + arm, c.y()));
+        p.drawLine(QPointF(c.x(), c.y() - arm), QPointF(c.x(), c.y() + arm));
+    }
+    p.restore();
+}
+
+}

@@ -32,6 +32,10 @@ public:
     CaptureMode clipboardMode() const;
     void setClipboardMode(CaptureMode value);
 
+    /// Stored as "liquid-glass" or "nightgrid". Anything else reads as Liquid Glass.
+    Theme theme() const;
+    void setTheme(Theme value);
+
     bool checksForUpdates() const;
     void setChecksForUpdates(bool value);
 

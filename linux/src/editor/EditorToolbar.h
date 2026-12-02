@@ -37,6 +37,9 @@ protected:
     bool event(QEvent *event) override;
 
 private:
+    /// The Nightgrid toolbar: square hairline panels, the active tool inverted, Done the one red mark.
+    void paintNightgrid(QPainter &painter);
+
     enum class Kind { Icon, Color, Label, Done };
     struct Item {
         Kind kind = Kind::Icon;

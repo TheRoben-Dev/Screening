@@ -55,7 +55,11 @@ final class CaptureFlash {
         let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let mouse = NSEvent.mouseLocation
         let origin = CGPoint(x: mouse.x - backdrop.frame.minX, y: backdrop.frame.maxY - mouse.y)
-        if !reducesMotion, let view = RefractionView(backdrop: backdrop, rect: local, origin: origin, radius: cornerRadius) {
+        if AppTheme.isNightgrid {
+            // Light, on record: the capture is stamped, not splashed.
+            let pixels = CGSize(width: rect.width * backdrop.scale, height: rect.height * backdrop.scale)
+            panel.contentView = NSHostingView(rootView: NightgridStamp(size: backdrop.frame.size, rect: local, pixels: pixels))
+        } else if !reducesMotion, let view = RefractionView(backdrop: backdrop, rect: local, origin: origin, radius: cornerRadius) {
             panel.contentView = view
         } else {
             // No moving waves, just a brief soft brightening of the capture.
@@ -79,5 +83,57 @@ private struct SoftFlash: View {
             .onAppear {
                 withAnimation(.easeOut(duration: 0.45)) { isVisible = false }
             }
+    }
+}
+
+/// Nightgrid's capture confirmation: one step of light on the capture, then a hairline frame with crosshair
+/// corners and a slip that logs what was taken and when, held until the panel goes. No easing, no waves.
+private struct NightgridStamp: View {
+    let size: CGSize
+    let rect: CGRect
+    let pixels: CGSize
+    @State private var isLit = true
+
+    private static let time: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(Nightgrid.paper.opacity(isLit ? 0.16 : 0))
+                .overlay { Rectangle().strokeBorder(Nightgrid.paper, lineWidth: 1) }
+                .frame(width: rect.width, height: rect.height)
+                .crosshairCorners(outset: 8, arm: 5, color: Nightgrid.paper)
+                .offset(x: rect.minX, y: rect.minY)
+
+            slip.offset(x: min(rect.minX, max(size.width - 400, 8)), y: slipY)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .task {
+            try? await Task.sleep(for: .milliseconds(90))
+            isLit = false // A step, not a fade.
+        }
+    }
+
+    private var slip: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(Nightgrid.signal).frame(width: 6, height: 6)
+            CapsLabel("Captured", size: 10, color: Nightgrid.paper, medium: true)
+            CapsLabel("\(Int(pixels.width)) × \(Int(pixels.height))", size: 10, color: Nightgrid.paper2)
+            CapsLabel(Self.time.string(from: .now), size: 10, color: Nightgrid.paper2)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .hairlinePanel(opacity: 1)
+        .fixedSize()
+    }
+
+    /// Under the capture, or inside its bottom edge when the capture reaches the bottom of the screen.
+    private var slipY: CGFloat {
+        let below = rect.maxY + 16
+        return below + 26 <= size.height - 8 ? below : max(rect.maxY - 26 - 12, 8)
     }
 }

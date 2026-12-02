@@ -184,6 +184,27 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
             drawSelection(toView(selected.bounds))
         }
         if model.tool == .crop { drawCropOverlay(frame: frame) }
+        if AppTheme.isNightgrid { drawExhibitFrame(frame) }
+    }
+
+    /// Nightgrid frames the screenshot like an exhibit: a 1 px rule around it and crosshairs off its corners.
+    private func drawExhibitFrame(_ frame: CGRect) {
+        let outline = NSBezierPath(rect: frame.insetBy(dx: -0.5, dy: -0.5))
+        outline.lineWidth = 1
+        Nightgrid.AppKit.rule.setStroke()
+        outline.stroke()
+
+        let marks = NSBezierPath()
+        let gap: CGFloat = 9, arm: CGFloat = 5
+        for corner in Self.corners(of: frame.insetBy(dx: -gap, dy: -gap)) {
+            marks.move(to: CGPoint(x: corner.x - arm, y: corner.y))
+            marks.line(to: CGPoint(x: corner.x + arm, y: corner.y))
+            marks.move(to: CGPoint(x: corner.x, y: corner.y - arm))
+            marks.line(to: CGPoint(x: corner.x, y: corner.y + arm))
+        }
+        marks.lineWidth = 1
+        Nightgrid.AppKit.paper3.setStroke()
+        marks.stroke()
     }
 
     /// The image and its shadow, scaled once to display size. Resampling a full-size capture
@@ -223,7 +244,7 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         let path = NSBezierPath(rect: rect.insetBy(dx: -3, dy: -3))
         path.lineWidth = 1
         path.setLineDash([4, 3], count: 2, phase: 0)
-        NSColor.controlAccentColor.setStroke()
+        (AppTheme.isNightgrid ? Nightgrid.AppKit.paper : NSColor.controlAccentColor).setStroke()
         path.stroke()
     }
 
@@ -240,15 +261,18 @@ final class EditorCanvasView: NSView, NSTextFieldDelegate {
         NSColor.black.withAlphaComponent(0.5).setFill()
         path.fill()
 
-        NSColor.white.setStroke()
+        let nightgrid = AppTheme.isNightgrid
+        (nightgrid ? Nightgrid.AppKit.paper : NSColor.white).setStroke()
         let border = NSBezierPath(rect: rect)
-        border.lineWidth = 1.5
+        border.lineWidth = nightgrid ? 1 : 1.5
         border.stroke()
 
-        NSColor.white.setFill()
+        // Nightgrid's handles are square, radius 0, like everything else in it.
+        (nightgrid ? Nightgrid.AppKit.paper : NSColor.white).setFill()
+        let radius: CGFloat = nightgrid ? 0 : 2.5
         for corner in Self.corners(of: rect) {
             let handle = CGRect(x: corner.x - 5, y: corner.y - 5, width: 10, height: 10)
-            NSBezierPath(roundedRect: handle, xRadius: 2.5, yRadius: 2.5).fill()
+            NSBezierPath(roundedRect: handle, xRadius: radius, yRadius: radius).fill()
         }
     }
 

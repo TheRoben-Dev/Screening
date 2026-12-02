@@ -2,6 +2,7 @@
 #include "app/CommandLine.h"
 #include "app/DBusInterface.h"
 #include "app/Platform.h"
+#include "editor/Glass.h"
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -75,6 +76,7 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(QStringLiteral(SCREENING_APP_ID));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral(SCREENING_APP_ID)));
     app.setQuitOnLastWindowClosed(false);
+    Nightgrid::loadFonts();
 
     CommandRequest request;
     QString error;

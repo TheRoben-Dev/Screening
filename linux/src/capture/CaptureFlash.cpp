@@ -1,7 +1,10 @@
 #include "CaptureFlash.h"
 
 #include "app/Platform.h"
+#include "editor/Glass.h"
 
+#include <QDateTime>
+#include <QFontMetricsF>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QOpenGLFunctions>
@@ -235,6 +238,72 @@ private:
     QElapsedTimer m_clock;
 };
 
+/// Nightgrid's confirmation: one step of light, then a hairline frame with crosshair corners and a slip
+/// logging what was taken and when, held until the flash ends. No easing, no waves.
+class NightgridStamp : public QWidget {
+public:
+    NightgridStamp(const Screenshot &shot)
+        : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowTransparentForInput
+                               | Qt::WindowDoesNotAcceptFocus | Qt::Tool)
+        , m_rect(shot.screenRect)
+        , m_pixels(QSize(qRound(shot.screenRect.width() * shot.scale), qRound(shot.screenRect.height() * shot.scale)))
+        , m_time(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")))
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        if (!Platform::makeLayerSurface(this, shot.screen, Platform::Layer::Overlay, Platform::Keyboard::None, true))
+            setGeometry(shot.screen->geometry());
+        QTimer::singleShot(90, this, [this] {
+            m_lit = false; // A step, not a fade.
+            update();
+        });
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, false);
+        if (m_lit)
+            p.fillRect(m_rect, QColor(0xEC, 0xEA, 0xE5, 40));
+        p.setPen(QPen(Nightgrid::paper(), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(m_rect.adjusted(0, 0, -1, -1));
+        Nightgrid::crosshairs(p, QRectF(m_rect), 8, 5, Nightgrid::paper());
+
+        const QString size = QStringLiteral("%1 × %2").arg(m_pixels.width()).arg(m_pixels.height());
+        const QFont strong = Nightgrid::mono(11, true), plain = Nightgrid::mono(11);
+        const QString captured = tr("Captured");
+        const qreal w1 = QFontMetricsF(strong).horizontalAdvance(captured.toUpper());
+        const qreal w2 = QFontMetricsF(plain).horizontalAdvance(size);
+        const qreal w3 = QFontMetricsF(plain).horizontalAdvance(m_time);
+        QRectF slip(0, 0, std::ceil(10 + 6 + 10 + w1 + 12 + w2 + 12 + w3 + 10), 26);
+        qreal y = m_rect.bottom() + 17;
+        if (y + slip.height() > height() - 8)
+            y = std::max<qreal>(m_rect.bottom() - slip.height() - 12, 8);
+        slip.moveTopLeft(QPointF(std::clamp<qreal>(m_rect.left(), 8, width() - slip.width() - 8), y));
+        Nightgrid::panel(p, slip, 1.0);
+        qreal x = slip.left() + 10;
+        p.fillRect(QRectF(x, slip.center().y() - 3, 6, 6), Nightgrid::signal());
+        x += 16;
+        p.setFont(strong);
+        p.setPen(Nightgrid::paper());
+        p.drawText(QRectF(x, slip.top(), w1 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, captured);
+        x += w1 + 12;
+        p.setFont(plain);
+        p.setPen(Nightgrid::paper2());
+        p.drawText(QRectF(x, slip.top(), w2 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, size);
+        x += w2 + 12;
+        p.drawText(QRectF(x, slip.top(), w3 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, m_time);
+    }
+
+private:
+    QRect m_rect;
+    QSize m_pixels;
+    QString m_time;
+    bool m_lit = true;
+};
+
 QPointer<QObject> g_current;
 
 }
@@ -257,7 +326,11 @@ void play(const Screenshot &shot)
     if (!shot.screen || shot.backdrop.isNull() || shot.screenRect.isEmpty())
         return;
     QObject *flash = nullptr;
-    if (!Platform::reducesMotion() && !qEnvironmentVariableIsSet("SCREENING_NO_GL_ANIMATION")) {
+    if (Nightgrid::active()) {
+        auto *widget = new NightgridStamp(shot);
+        widget->show();
+        flash = widget;
+    } else if (!Platform::reducesMotion() && !qEnvironmentVariableIsSet("SCREENING_NO_GL_ANIMATION")) {
         // On a fresh capture the pointer was where the user acted; the selection's centre is the best
         // stand-in Wayland lets us know.
         const QPointF origin = QRectF(shot.screenRect).center();
