@@ -287,7 +287,8 @@ struct Barcode: View {
                 .renderingMode(.template)
                 .interpolation(.none)
                 .resizable()
-                .frame(width: CGFloat(image.width) * 1.5, height: height)
+                // One point per module keeps every bar on whole pixels.
+                .frame(width: CGFloat(image.width), height: height)
                 .accessibilityLabel(message)
         }
     }

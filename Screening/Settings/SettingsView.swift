@@ -135,73 +135,74 @@ struct SettingsView: View {
 
     // MARK: Nightgrid
 
+    /// Laid out like the sheet the language comes from: a dossier header, then two columns of indexed sections.
     private var nightgridBody: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: 28) {
             dossierHeader
 
-            VStack(alignment: .leading, spacing: 0) {
-                IndexedHeader(index: 1, title: "Capture").padding(.bottom, 6)
-                NightgridRow("Save to") {
-                    HStack(spacing: 10) {
-                        Text(settings.saveFolder.lastPathComponent)
-                            .font(Nightgrid.mono(11))
-                            .foregroundStyle(Nightgrid.paper2)
-                            .help(settings.saveFolder.path)
-                        Button("Choose", action: chooseFolder).buttonStyle(NightgridButtonStyle())
+            HStack(alignment: .top, spacing: 40) {
+                VStack(alignment: .leading, spacing: 26) {
+                    section(1, "Capture") {
+                        NightgridRow("Save to") {
+                            HStack(spacing: 10) {
+                                Text(settings.saveFolder.lastPathComponent)
+                                    .font(Nightgrid.mono(11))
+                                    .foregroundStyle(Nightgrid.paper2)
+                                    .lineLimit(1)
+                                    .help(settings.saveFolder.path)
+                                Button("Choose", action: chooseFolder).buttonStyle(NightgridButtonStyle())
+                            }
+                        }
+                        NightgridRow("After capture") {
+                            NightgridPicker(selection: $settings.afterCapture, options: AfterCapture.allCases) { $0.title }
+                        }
+                        NightgridToggleRow("Play capture animation", isOn: $settings.playsAnimation)
+                        NightgridToggleRow("Add shadow to screenshots", isOn: $settings.addsShadow)
+                        NightgridRow("Capture sound") {
+                            NightgridPicker(selection: $settings.captureSound, options: CaptureSound.allCases) { $0.title }
+                        }
+                        NightgridToggleRow("Open at login", isOn: $launchAtLogin)
+                        footnote("Every capture is saved here and copied to the clipboard.")
+                    }
+                    section(2, "Appearance") {
+                        NightgridRow("Theme") {
+                            NightgridPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
+                        }
                     }
                 }
-                NightgridRow("After capture") {
-                    NightgridPicker(selection: $settings.afterCapture, options: AfterCapture.allCases) { $0.title }
-                }
-                NightgridToggleRow("Play capture animation", isOn: $settings.playsAnimation)
-                NightgridToggleRow("Add shadow to screenshots", isOn: $settings.addsShadow)
-                NightgridRow("Capture sound") {
-                    NightgridPicker(selection: $settings.captureSound, options: CaptureSound.allCases) { $0.title }
-                }
-                NightgridToggleRow("Open at login", isOn: $launchAtLogin)
-                footnote("Every capture is saved here and copied to the clipboard.")
-            }
+                .frame(width: 340)
 
-            VStack(alignment: .leading, spacing: 0) {
-                IndexedHeader(index: 2, title: "Appearance").padding(.bottom, 6)
-                NightgridRow("Theme") {
-                    NightgridPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                IndexedHeader(index: 3, title: "Shortcuts").padding(.bottom, 6)
-                ForEach(Self.shortcutRows, id: \.action) { nightgridRecorderRow($0.action, title: $0.title) }
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                IndexedHeader(index: 4, title: "Clipboard only").padding(.bottom, 6)
-                nightgridRecorderRow(.clipboardOnly, title: "Shortcut")
-                NightgridRow("Captures") {
-                    NightgridPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
-                }
-                footnote("Copies the capture and nothing else. No editor, no file.")
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                IndexedHeader(index: 5, title: "Updates").padding(.bottom, 6)
-                NightgridToggleRow("Check for updates automatically", isOn: $settings.checksForUpdates)
-                NightgridRow("Version") {
-                    HStack(spacing: 10) {
-                        Text(Updater.shared.currentVersion)
-                            .font(Nightgrid.mono(11))
-                            .foregroundStyle(Nightgrid.paper2)
-                        Button("Check now") { Updater.shared.checkFromMenu() }.buttonStyle(NightgridButtonStyle())
+                VStack(alignment: .leading, spacing: 26) {
+                    section(3, "Shortcuts") {
+                        ForEach(Self.shortcutRows, id: \.action) { nightgridRecorderRow($0.action, title: $0.title) }
+                    }
+                    section(4, "Clipboard only") {
+                        nightgridRecorderRow(.clipboardOnly, title: "Shortcut")
+                        NightgridRow("Captures") {
+                            NightgridPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
+                        }
+                        footnote("Copies the capture and nothing else. No editor, no file.")
+                    }
+                    section(5, "Updates") {
+                        NightgridToggleRow("Check automatically", isOn: $settings.checksForUpdates)
+                        NightgridRow("Version") {
+                            HStack(spacing: 10) {
+                                Text(Updater.shared.currentVersion)
+                                    .font(Nightgrid.mono(11))
+                                    .foregroundStyle(Nightgrid.paper2)
+                                Button("Check now") { Updater.shared.checkFromMenu() }.buttonStyle(NightgridButtonStyle())
+                            }
+                        }
+                        footnote("Looks for new releases on GitHub once a day. Nothing about you or your screenshots is sent.")
                     }
                 }
-                footnote("Looks for new releases on GitHub once a day. Nothing about you or your screenshots is sent.")
+                .frame(width: 340)
             }
         }
-        .padding(.horizontal, 36)
-        .padding(.top, 34)
-        .padding(.bottom, 32)
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 40)
+        .padding(.top, 30)
+        .padding(.bottom, 34)
+        .fixedSize()
         // The page's own corners, like the sheet the language comes from.
         .overlay { Crosshairs(arm: 5).stroke(Nightgrid.rule, lineWidth: 1).padding(14) }
         .background(Nightgrid.ink0)
@@ -210,22 +211,31 @@ struct SettingsView: View {
         .modifier(SettingsSideEffects(settings: settings, launchAtLogin: $launchAtLogin))
     }
 
+    private func section<Content: View>(_ index: Int, _ title: String,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            IndexedHeader(index: index, title: title).padding(.bottom, 4)
+            content()
+        }
+    }
+
     private var dossierHeader: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .bottom, spacing: 24) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 14) {
                     CapsLabel("NG-D", color: Nightgrid.paper2)
                     CapsLabel("Screening · Settings")
                 }
                 Text("Screening")
-                    .font(Nightgrid.display(46))
+                    .font(Nightgrid.display(44))
                     .foregroundStyle(Nightgrid.paper)
                 Text(statusLine)
                     .font(Nightgrid.status(17))
                     .foregroundStyle(Nightgrid.paper2)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 16)
+            .fixedSize()
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
                 Barcode(message: buildCode)
                     .foregroundStyle(Nightgrid.paper2)
@@ -248,7 +258,7 @@ struct SettingsView: View {
     /// Real data for the barcode: product, version and build.
     private var buildCode: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
-        return "SCREENING-\(Updater.shared.currentVersion)-B\(build)"
+        return "SCR-\(Updater.shared.currentVersion)-B\(build)"
     }
 
     private func footnote(_ text: String) -> some View {
