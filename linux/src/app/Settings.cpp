@@ -117,14 +117,14 @@ void Settings::setClipboardMode(CaptureMode value) { setValue(kClipboardMode, to
 
 Theme Settings::theme() const
 {
-    return value(kTheme, QStringLiteral("liquid-glass")).toString().trimmed().toLower() == QLatin1String("nightgrid")
-        ? Theme::Nightgrid
-        : Theme::LiquidGlass;
+    const QString name = value(kTheme, QStringLiteral("liquid-glass")).toString().trimmed().toLower();
+    // "nightgrid" is what 1.1.3 called Dossier; keep honouring it.
+    return name == QLatin1String("dossier") || name == QLatin1String("nightgrid") ? Theme::Dossier : Theme::LiquidGlass;
 }
 
 void Settings::setTheme(Theme value)
 {
-    setValue(kTheme, value == Theme::Nightgrid ? QStringLiteral("nightgrid") : QStringLiteral("liquid-glass"));
+    setValue(kTheme, value == Theme::Dossier ? QStringLiteral("dossier") : QStringLiteral("liquid-glass"));
 }
 
 bool Settings::checksForUpdates() const { return value(kUpdates, true).toBool(); }

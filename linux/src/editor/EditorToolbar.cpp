@@ -439,7 +439,7 @@ void EditorToolbar::layoutGroups()
 QRegion EditorToolbar::glassRegion() const
 {
     QRegion region;
-    const bool square = Nightgrid::active();
+    const bool square = Dossier::active();
     const QPointF offset = contentOffset();
     for (Group group : displayGroups()) {
         group.rect.translate(offset);
@@ -469,9 +469,9 @@ void EditorToolbar::paintEvent(QPaintEvent *)
     p.translate(contentOffset());
     QList<Group> ghosts;
     const QList<Group> groups = displayGroups(&ghosts);
-    if (Nightgrid::active()) {
-        paintNightgrid(p, groups, false);
-        paintNightgrid(p, ghosts, true);
+    if (Dossier::active()) {
+        paintDossier(p, groups, false);
+        paintDossier(p, ghosts, true);
     } else {
         paintGlass(p, groups, false);
         paintGlass(p, ghosts, true);
@@ -575,37 +575,37 @@ void EditorToolbar::paintGlass(QPainter &p, const QList<Group> &groups, bool gho
     }
 }
 
-void EditorToolbar::paintNightgrid(QPainter &p, const QList<Group> &groups, bool ghosts)
+void EditorToolbar::paintDossier(QPainter &p, const QList<Group> &groups, bool ghosts)
 {
     int index = 0;
     for (const Group &group : groups) {
         p.save();
         p.setOpacity(group.opacity);
         if (!group.plain && !group.ghost)
-            Nightgrid::panel(p, group.rect);
+            Dossier::panel(p, group.rect);
         if (!group.plain)
             p.setClipRect(group.rect.adjusted(1, 1, -1, -1));
         const bool tools = group.key == QLatin1String("tools");
         if (tools && !ghosts) {
             const QRectF selection = displaySelection();
             if (!selection.isNull())
-                p.fillRect(selection.adjusted(1, 1, -1, -1), Nightgrid::paper());
+                p.fillRect(selection.adjusted(1, 1, -1, -1), Dossier::paper());
         }
         for (const Item &item : group.items) {
             p.setOpacity(group.opacity * item.opacity);
             const bool hovered = !ghosts && index == m_hover && item.enabled;
             const bool pressed = !ghosts && index == m_pressed && item.enabled;
-            QColor ink = item.enabled ? Nightgrid::paper() : Nightgrid::paper3();
+            QColor ink = item.enabled ? Dossier::paper() : Dossier::paper3();
             const QRectF cell = item.rect.adjusted(1, 1, -1, -1);
             switch (item.kind) {
             case Kind::Icon:
                 // Active is inverted, not coloured: Paper ground, Ink glyph.
                 if (item.checked || pressed) {
                     if (!tools || pressed)
-                        p.fillRect(cell, Nightgrid::paper());
-                    ink = Nightgrid::ink0();
+                        p.fillRect(cell, Dossier::paper());
+                    ink = Dossier::ink0();
                 } else if (hovered) {
-                    p.fillRect(cell, Nightgrid::ink2());
+                    p.fillRect(cell, Dossier::ink2());
                 }
                 p.setRenderHint(QPainter::Antialiasing);
                 paintIcon(p, item.icon, item.rect.adjusted(8, 8, -8, -8), ink);
@@ -613,28 +613,28 @@ void EditorToolbar::paintNightgrid(QPainter &p, const QList<Group> &groups, bool
                 break;
             case Kind::Color: {
                 if (hovered)
-                    p.fillRect(cell, Nightgrid::ink2());
+                    p.fillRect(cell, Dossier::ink2());
                 const QRectF swatch = QRectF(0, 0, 16, 16).translated(item.rect.center() - QPointF(8, 8));
                 p.fillRect(swatch, colorValue(m_model->color()));
-                p.setPen(QPen(Nightgrid::rule(), 1));
+                p.setPen(QPen(Dossier::rule(), 1));
                 p.setBrush(Qt::NoBrush);
                 p.drawRect(swatch.adjusted(0, 0, -1, -1));
                 break;
             }
             case Kind::Label:
                 if (hovered || pressed)
-                    p.fillRect(cell, pressed ? Nightgrid::paper() : Nightgrid::ink2());
-                p.setFont(Nightgrid::mono(11, true));
-                p.setPen(pressed ? Nightgrid::ink0() : ink);
+                    p.fillRect(cell, pressed ? Dossier::paper() : Dossier::ink2());
+                p.setFont(Dossier::mono(11, true));
+                p.setPen(pressed ? Dossier::ink0() : ink);
                 p.drawText(item.rect, Qt::AlignCenter, item.label);
                 break;
             case Kind::Done: {
-                QColor fill = Nightgrid::signal();
+                QColor fill = Dossier::signal();
                 if (pressed)
                     fill = fill.darker(115);
                 p.fillRect(item.rect.toAlignedRect(), fill);
-                p.setFont(Nightgrid::mono(12, true));
-                p.setPen(Nightgrid::paper());
+                p.setFont(Dossier::mono(12, true));
+                p.setPen(Dossier::paper());
                 p.drawText(item.rect, Qt::AlignCenter, item.label);
                 break;
             }
@@ -738,8 +738,8 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        if (Nightgrid::active()) {
-            paintNightgrid(p);
+        if (Dossier::active()) {
+            paintDossier(p);
             return;
         }
         const bool dark = Glass::isDark(this);
@@ -774,18 +774,18 @@ protected:
     }
 
     /// Square swatches and size blocks on Ink 0, the current ones framed in Paper.
-    void paintNightgrid(QPainter &p)
+    void paintDossier(QPainter &p)
     {
         p.setRenderHint(QPainter::Antialiasing, false);
         const QRectF body = QRectF(rect()).adjusted(2, 2, -2, -4);
-        Nightgrid::panel(p, body, 1.0);
-        Nightgrid::crosshairs(p, body.adjusted(4, 4, -4, -4), 0, 3, Nightgrid::paper3());
+        Dossier::panel(p, body, 1.0);
+        Dossier::crosshairs(p, body.adjusted(4, 4, -4, -4), 0, 3, Dossier::paper3());
         const QList<AnnotationColor> colors = allAnnotationColors();
         for (int i = 0; i < colors.size(); ++i) {
             const QRect r = colorRect(i).adjusted(2, 2, -2, -2).toAlignedRect();
             p.fillRect(r, colorValue(colors[i]));
             p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(colors[i] == m_model->color() ? Nightgrid::paper() : Nightgrid::rule(), 1));
+            p.setPen(QPen(colors[i] == m_model->color() ? Dossier::paper() : Dossier::rule(), 1));
             if (colors[i] == m_model->color())
                 p.drawRect(r.adjusted(-3, -3, 2, 2));
             else
@@ -796,10 +796,10 @@ protected:
             const QRectF r = sizeRect(i);
             const bool current = sizes[i] == m_model->size();
             if (current)
-                p.fillRect(r.adjusted(2, 0, -2, 0), Nightgrid::ink2());
+                p.fillRect(r.adjusted(2, 0, -2, 0), Dossier::ink2());
             const qreal d = strokePoints(sizes[i]) + 3;
             p.fillRect(QRectF(r.center() - QPointF(d / 2, d / 2), QSizeF(d, d)),
-                       current ? Nightgrid::paper() : Nightgrid::paper3());
+                       current ? Dossier::paper() : Dossier::paper3());
         }
     }
 

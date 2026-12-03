@@ -55,14 +55,14 @@ final class CaptureFlash {
         let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let mouse = NSEvent.mouseLocation
         let origin = CGPoint(x: mouse.x - backdrop.frame.minX, y: backdrop.frame.maxY - mouse.y)
-        if AppTheme.isNightgrid {
+        if AppTheme.isDossier {
             // Light, on record: the capture is stamped, not splashed.
             let pixels = CGSize(width: rect.width * backdrop.scale, height: rect.height * backdrop.scale)
             // The dot-matrix sweep starts under the pointer, or the nearest point of the capture to it.
             let start = CGPoint(x: min(max(origin.x, local.minX), local.maxX - 1),
                                 y: min(max(origin.y, local.minY), local.maxY - 1))
             let field = reducesMotion ? nil : DotField(backdrop: backdrop, rect: local)
-            panel.contentView = NSHostingView(rootView: NightgridStamp(size: backdrop.frame.size, rect: local, pixels: pixels,
+            panel.contentView = NSHostingView(rootView: DossierStamp(size: backdrop.frame.size, rect: local, pixels: pixels,
                                                                        origin: start, field: field))
         } else if !reducesMotion, let view = RefractionView(backdrop: backdrop, rect: local, origin: origin, radius: cornerRadius) {
             panel.contentView = view
@@ -91,7 +91,7 @@ private struct SoftFlash: View {
     }
 }
 
-/// Nightgrid's capture confirmation: one step of light on the capture, then a hairline frame with crosshair
+/// Dossier's capture confirmation: one step of light on the capture, then a hairline frame with crosshair
 /// corners and a slip that logs what was taken and when, held until the panel goes. No easing, no waves.
 /// The brightness of the frozen screen under a capture, one value per dot.
 struct DotField {
@@ -125,11 +125,11 @@ struct DotField {
     }
 }
 
-/// Nightgrid's capture confirmation: the capture turns to a dot matrix. A band of square dots, each sized
+/// Dossier's capture confirmation: the capture turns to a dot matrix. A band of square dots, each sized
 /// by the brightness under it, sweeps out from the pointer in 24 fps steps and leaves the screen as it was;
 /// where it started is the one Signal-red mark. A hairline frame with crosshair corners holds the capture,
 /// and a slip logs what was taken and when. With reduced motion, only the frame and slip show.
-private struct NightgridStamp: View {
+private struct DossierStamp: View {
     let size: CGSize
     let rect: CGRect
     let pixels: CGSize
@@ -158,9 +158,9 @@ private struct NightgridStamp: View {
                         .frame(width: size.width, height: size.height)
                 }
                 Rectangle()
-                    .strokeBorder(Nightgrid.paper, lineWidth: 1)
+                    .strokeBorder(Dossier.paper, lineWidth: 1)
                     .frame(width: rect.width, height: rect.height)
-                    .crosshairCorners(outset: 8, arm: 5, color: Nightgrid.paper)
+                    .crosshairCorners(outset: 8, arm: 5, color: Dossier.paper)
                     .offset(x: rect.minX, y: rect.minY)
 
                 if field == nil || elapsed >= Self.sweepEndMs - 120 {
@@ -193,21 +193,21 @@ private struct NightgridStamp: View {
         }
         var clipped = canvas
         clipped.clip(to: Path(rect))
-        clipped.fill(ground, with: .color(Nightgrid.ink0.opacity(0.88)))
-        clipped.fill(dots, with: .color(Nightgrid.paper))
+        clipped.fill(ground, with: .color(Dossier.ink0.opacity(0.88)))
+        clipped.fill(dots, with: .color(Dossier.paper))
         // Where the sweep started stays marked in red until it ends.
         let column = CGFloat(Int((origin.x - rect.minX) / cell)), row = CGFloat(Int((origin.y - rect.minY) / cell))
         let mark = CGRect(x: rect.minX + column * cell, y: rect.minY + row * cell, width: cell, height: cell)
-        clipped.fill(Path(mark), with: .color(Nightgrid.ink0))
-        clipped.fill(Path(mark.insetBy(dx: 1, dy: 1)), with: .color(Nightgrid.signal))
+        clipped.fill(Path(mark), with: .color(Dossier.ink0))
+        clipped.fill(Path(mark.insetBy(dx: 1, dy: 1)), with: .color(Dossier.signal))
     }
 
     private var slip: some View {
         HStack(spacing: 10) {
-            Rectangle().fill(Nightgrid.signal).frame(width: 6, height: 6)
-            CapsLabel("Captured", size: 10, color: Nightgrid.paper, medium: true)
-            CapsLabel("\(Int(pixels.width)) × \(Int(pixels.height))", size: 10, color: Nightgrid.paper2)
-            CapsLabel(Self.time.string(from: .now), size: 10, color: Nightgrid.paper2)
+            Rectangle().fill(Dossier.signal).frame(width: 6, height: 6)
+            CapsLabel("Captured", size: 10, color: Dossier.paper, medium: true)
+            CapsLabel("\(Int(pixels.width)) × \(Int(pixels.height))", size: 10, color: Dossier.paper2)
+            CapsLabel(Self.time.string(from: .now), size: 10, color: Dossier.paper2)
         }
         .padding(.horizontal, 10)
         .frame(height: 26)

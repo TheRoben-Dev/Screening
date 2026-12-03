@@ -76,7 +76,7 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(QStringLiteral(SCREENING_APP_ID));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral(SCREENING_APP_ID)));
     app.setQuitOnLastWindowClosed(false);
-    Nightgrid::loadFonts();
+    Dossier::loadFonts();
 
     CommandRequest request;
     QString error;

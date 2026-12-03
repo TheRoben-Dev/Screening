@@ -16,7 +16,7 @@ struct ScreeningApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Nightgrid.registerFonts()
+        Dossier.registerFonts()
         // Don't grab global hotkeys while hosting unit tests.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         AppCoordinator.shared.start()
@@ -45,11 +45,11 @@ private struct MenuBarIcon: View {
     let coordinator: AppCoordinator
 
     var body: some View {
-        if AppTheme.isNightgrid {
+        if AppTheme.isDossier {
             if let countdown = coordinator.countdown {
                 Text("T-\(countdown)").monospacedDigit().accessibilityLabel("Screening, \(countdown) seconds")
             } else {
-                Image(nsImage: Self.nightgridGlyph).accessibilityLabel("Screening")
+                Image(nsImage: Self.dossierGlyph).accessibilityLabel("Screening")
             }
         } else {
             Image(systemName: coordinator.countdown.map { "\($0).circle.fill" } ?? "camera.viewfinder")
@@ -57,8 +57,8 @@ private struct MenuBarIcon: View {
         }
     }
 
-    /// A hairline frame with a crosshair on two corners: the Nightgrid motif at menu bar size.
-    private static let nightgridGlyph: NSImage = {
+    /// A hairline frame with a crosshair on two corners: the Dossier motif at menu bar size.
+    private static let dossierGlyph: NSImage = {
         let image = NSImage(size: CGSize(width: 18, height: 16), flipped: false) { _ in
             NSColor.black.set()
             let frame = NSBezierPath(rect: CGRect(x: 4.5, y: 3.5, width: 10, height: 9))
@@ -94,8 +94,8 @@ private struct MenuContent: View {
     }
 
     var body: some View {
-        // Nightgrid indexes the menu like a dossier; the items themselves stay native.
-        if AppTheme.isNightgrid {
+        // Dossier indexes the menu like a dossier; the items themselves stay native.
+        if AppTheme.isDossier {
             Section("01 · Capture") { captureItems }
             Section("02 · Library") { libraryItems }
             Section("03 · System") { systemItems }
@@ -152,7 +152,7 @@ private struct MenuContent: View {
         Button(updateTitle) { Updater.shared.checkFromMenu() }
         Button("Settings…") { SettingsWindowController.shared.show() }
             .keyboardShortcut(",")
-        if AppTheme.isNightgrid { quitItem }
+        if AppTheme.isDossier { quitItem }
     }
 
     private var quitItem: some View {

@@ -19,10 +19,10 @@ QColor accent();
 class QFont;
 class QRectF;
 
-/// The Nightgrid look: near-black neutrals, square corners, 1 px hairline frames with + crosshair corners
+/// The Dossier look: near-black neutrals, square corners, 1 px hairline frames with + crosshair corners
 /// in place of glass and shadows, mono caps labels, and Signal red for at most three marks in view.
-namespace Nightgrid {
-/// Whether the user (or the distribution's defaults) picked Nightgrid.
+namespace Dossier {
+/// Whether the user (or the distribution's defaults) picked Dossier.
 bool active();
 /// Registers the bundled JetBrains Mono and Instrument Serif. Missing fonts fall back to the system's.
 void loadFonts();

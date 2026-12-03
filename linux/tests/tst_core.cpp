@@ -166,12 +166,17 @@ private slots:
         QVERIFY(plain.theme() == Theme::LiquidGlass); // Built-in default.
         {
             QSettings s(system, QSettings::IniFormat);
-            s.setValue(QStringLiteral("Appearance/theme"), QStringLiteral("Nightgrid"));
+            s.setValue(QStringLiteral("Appearance/theme"), QStringLiteral("Dossier"));
         }
         Settings settings(dir.filePath(QStringLiteral("user.conf")), system);
-        QVERIFY(settings.theme() == Theme::Nightgrid); // A distribution default, any case.
+        QVERIFY(settings.theme() == Theme::Dossier); // A distribution default, any case.
         settings.setTheme(Theme::LiquidGlass);
         QVERIFY(settings.theme() == Theme::LiquidGlass); // The user's choice wins.
+        {
+            QSettings s(dir.filePath(QStringLiteral("legacy.conf")), QSettings::IniFormat);
+            s.setValue(QStringLiteral("Appearance/theme"), QStringLiteral("nightgrid"));
+        }
+        QVERIFY(Settings(dir.filePath(QStringLiteral("legacy.conf"))).theme() == Theme::Dossier); // 1.1.3's name.
     }
 
     void commandLine()

@@ -244,16 +244,16 @@ captureSound=shutter               # shutter | liquid | scanner | instantCamera 
 clipboardOnlyMode=region           # region | window | fullscreen
 
 [Appearance]
-theme=liquid-glass                 # liquid-glass | nightgrid
+theme=liquid-glass                 # liquid-glass | dossier
 
 [Updates]
 checkAutomatically=true            # ignored for packaged installs
 ```
 
-`nightgrid` is the dossier look: near-black neutrals, square hairline frames with `+` crosshair corners
+`dossier` is the dark look: near-black neutrals, square hairline frames with `+` crosshair corners
 instead of glass and shadows, JetBrains Mono caps labels and one Signal red mark (`#E3263C`). Its fonts
 are built into the binary, so nothing extra needs installing. A distribution whose own design language
-this matches can ship `theme=nightgrid` in the system file; the Settings window still lets users switch.
+this matches can ship `theme=dossier` in the system file; the Settings window still lets users switch.
 
 `shutter` plays `camera-shutter` from the sound theme (`ocean` on Plasma, then `freedesktop`).
 

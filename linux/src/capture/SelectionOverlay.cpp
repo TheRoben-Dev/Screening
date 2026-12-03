@@ -100,8 +100,8 @@ void SelectionOverlay::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     m_clock.start();
-    // Nightgrid has nothing that moves on its own, so it needs no animation timer.
-    if (!Platform::reducesMotion() && !Nightgrid::active())
+    // Dossier has nothing that moves on its own, so it needs no animation timer.
+    if (!Platform::reducesMotion() && !Dossier::active())
         m_animation.start();
 }
 
@@ -133,8 +133,8 @@ void SelectionOverlay::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.drawImage(rect(), m_image);
-    if (Nightgrid::active()) {
-        paintNightgrid(p);
+    if (Dossier::active()) {
+        paintDossier(p);
         return;
     }
 
@@ -215,11 +215,11 @@ void SelectionOverlay::paintEvent(QPaintEvent *)
 /// A survey frame instead of the light show: Ink 0 dims the screen, a square 1 px Paper hairline with
 /// crosshairs on its outer corners marks the selection, a red square marks the point being dragged,
 /// and the size is a mono readout.
-void SelectionOverlay::paintNightgrid(QPainter &p)
+void SelectionOverlay::paintDossier(QPainter &p)
 {
     p.setRenderHint(QPainter::Antialiasing, false);
     const QRect sel = selection();
-    QColor dim = Nightgrid::ink0();
+    QColor dim = Dossier::ink0();
     dim.setAlphaF(0.55);
     QRegion shade(rect());
     if (!sel.isEmpty())
@@ -229,28 +229,28 @@ void SelectionOverlay::paintNightgrid(QPainter &p)
 
     if (sel.isEmpty()) {
         const QString hint = tr("Drag to capture  ·  Esc to cancel");
-        p.setFont(Nightgrid::mono(11, true));
+        p.setFont(Dossier::mono(11, true));
         const QRectF text = p.fontMetrics().boundingRect(hint).adjusted(-16, -9, 16, 9);
         const QRectF slip(QPointF(std::round((width() - text.width()) / 2), 48), text.size());
-        Nightgrid::panel(p, slip, 0.94);
-        Nightgrid::crosshairs(p, slip, 5, 4, Nightgrid::paper3());
-        p.setPen(Nightgrid::paper());
+        Dossier::panel(p, slip, 0.94);
+        Dossier::crosshairs(p, slip, 5, 4, Dossier::paper3());
+        p.setPen(Dossier::paper());
         p.drawText(slip, Qt::AlignCenter, hint);
         return;
     }
 
-    p.setPen(QPen(Nightgrid::paper(), 1));
+    p.setPen(QPen(Dossier::paper(), 1));
     p.setBrush(Qt::NoBrush);
     p.drawRect(sel.adjusted(0, 0, -1, -1));
-    Nightgrid::crosshairs(p, QRectF(sel), 7, 5, Nightgrid::paper());
+    Dossier::crosshairs(p, QRectF(sel), 7, 5, Dossier::paper());
     if (m_dragging)
-        p.fillRect(QRectF(m_current - QPointF(2.5, 2.5), QSizeF(5, 5)), Nightgrid::signal());
+        p.fillRect(QRectF(m_current - QPointF(2.5, 2.5), QSizeF(5, 5)), Dossier::signal());
 
     const qreal scale = m_image.devicePixelRatio();
     const QString label = tr("Area");
     const QString size = QStringLiteral("%1 × %2").arg(qRound(sel.width() * scale)).arg(qRound(sel.height() * scale));
-    const QFont labelFont = Nightgrid::mono(10);
-    const QFont valueFont = Nightgrid::mono(12, true, false);
+    const QFont labelFont = Dossier::mono(10);
+    const QFont valueFont = Dossier::mono(12, true, false);
     const qreal labelWidth = QFontMetricsF(labelFont).horizontalAdvance(label.toUpper());
     const qreal valueWidth = QFontMetricsF(valueFont).horizontalAdvance(size);
     QRectF badge(0, 0, std::ceil(labelWidth + valueWidth + 30), 26);
@@ -259,12 +259,12 @@ void SelectionOverlay::paintNightgrid(QPainter &p)
         at.setY(sel.bottom() - badge.height() - 16);
     at.setX(std::clamp<qreal>(at.x(), 8, width() - badge.width() - 8));
     badge.moveTopLeft(at);
-    Nightgrid::panel(p, badge, 0.94);
+    Dossier::panel(p, badge, 0.94);
     p.setFont(labelFont);
-    p.setPen(Nightgrid::paper3());
+    p.setPen(Dossier::paper3());
     p.drawText(badge.adjusted(10, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
     p.setFont(valueFont);
-    p.setPen(Nightgrid::paper());
+    p.setPen(Dossier::paper());
     p.drawText(badge.adjusted(0, 0, -10, 0), Qt::AlignVCenter | Qt::AlignRight, size);
 }
 

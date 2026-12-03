@@ -71,8 +71,8 @@ private:
     static qreal contentWidth(const QList<Group> &groups);
 
     void paintGlass(QPainter &painter, const QList<Group> &groups, bool ghosts);
-    /// The Nightgrid toolbar: square hairline panels, the active tool inverted, Done the one red mark.
-    void paintNightgrid(QPainter &painter, const QList<Group> &groups, bool ghosts);
+    /// The Dossier toolbar: square hairline panels, the active tool inverted, Done the one red mark.
+    void paintDossier(QPainter &painter, const QList<Group> &groups, bool ghosts);
 
     QList<Group> buildGroups(bool compact) const;
     static qreal measure(const QList<Group> &groups);

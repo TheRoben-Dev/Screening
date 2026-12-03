@@ -98,7 +98,9 @@ final class AppSettings {
         addsShadow = defaults.bool(forKey: Key.addsShadow)
         checksForUpdates = defaults.bool(forKey: Key.checksForUpdates)
         captureSound = defaults.string(forKey: Key.captureSound).flatMap(CaptureSound.init(rawValue:)) ?? .tink
-        theme = defaults.string(forKey: Key.theme).flatMap(AppTheme.init(rawValue:)) ?? .liquidGlass
+        // "nightgrid" is what 1.1.3 called Dossier.
+        theme = defaults.string(forKey: Key.theme).map { $0 == "nightgrid" ? "dossier" : $0 }
+            .flatMap(AppTheme.init(rawValue:)) ?? .liquidGlass
         clipboardMode = defaults.string(forKey: Key.clipboardMode).flatMap(CaptureMode.init(rawValue:)) ?? .area
 
         var combos: [CaptureAction: KeyCombo] = [:]
