@@ -89,14 +89,14 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     auto *appearanceForm = new QFormLayout(appearance);
     m_theme = new QComboBox;
     m_theme->addItem(tr("Liquid Glass"), QStringLiteral("liquid-glass"));
-    m_theme->addItem(tr("Nightgrid"), QStringLiteral("nightgrid"));
+    m_theme->addItem(tr("Dossier"), QStringLiteral("dossier"));
     appearanceForm->addRow(tr("Theme:"), m_theme);
-    auto *themeNote = new QLabel(tr("Nightgrid is a dark dossier look: square hairline frames, mono labels, one red signal."));
+    auto *themeNote = new QLabel(tr("Dossier is a dark look: square hairline frames, mono labels, one red signal."));
     themeNote->setWordWrap(true);
     themeNote->setEnabled(false);
     appearanceForm->addRow(QString(), themeNote);
     connect(m_theme, &QComboBox::activated, this, [this, &settings] {
-        settings.setTheme(m_theme->currentData().toString() == QLatin1String("nightgrid") ? Theme::Nightgrid
+        settings.setTheme(m_theme->currentData().toString() == QLatin1String("dossier") ? Theme::Dossier
                                                                                          : Theme::LiquidGlass);
     });
     root->addWidget(appearance);
@@ -180,30 +180,30 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     connect(&settings, &Settings::changed, this, &SettingsDialog::load);
 }
 
-/// Nightgrid restyles the dialog with a style sheet: Ink 0 ground, Paper text, square 1 px Rule frames,
+/// Dossier restyles the dialog with a style sheet: Ink 0 ground, Paper text, square 1 px Rule frames,
 /// indexed mono caps group titles, and checked boxes and pressed buttons inverted rather than coloured.
 /// Liquid Glass leaves the platform style alone.
 void SettingsDialog::applyTheme()
 {
-    const bool nightgrid = Settings::instance().theme() == Theme::Nightgrid;
-    if (nightgrid == m_styledNightgrid && !styleSheet().isEmpty() == nightgrid)
+    const bool dossier = Settings::instance().theme() == Theme::Dossier;
+    if (dossier == m_styledDossier && !styleSheet().isEmpty() == dossier)
         return;
-    m_styledNightgrid = nightgrid;
+    m_styledDossier = dossier;
     for (int i = 0; i < m_groups.size(); ++i)
-        m_groups[i].first->setTitle(nightgrid ? QStringLiteral("%1   %2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(m_groups[i].second.toUpper())
+        m_groups[i].first->setTitle(dossier ? QStringLiteral("%1   %2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(m_groups[i].second.toUpper())
                                               : m_groups[i].second);
     // Square controls get a fixed height of their own, which the form then makes room for.
     for (QWidget *control : findChildren<QComboBox *>())
-        control->setMinimumHeight(nightgrid ? 28 : 0);
+        control->setMinimumHeight(dossier ? 28 : 0);
     for (QWidget *control : findChildren<QPushButton *>())
-        control->setMinimumHeight(nightgrid ? 28 : 0);
+        control->setMinimumHeight(dossier ? 28 : 0);
     for (QWidget *control : findChildren<QCheckBox *>())
-        control->setMinimumHeight(nightgrid ? 30 : 0);
+        control->setMinimumHeight(dossier ? 30 : 0);
     // The square controls are taller than the platform's, so give the form rows room to breathe.
     for (const auto &group : std::as_const(m_groups))
         if (auto *form = qobject_cast<QFormLayout *>(group.first->layout()))
-            form->setVerticalSpacing(nightgrid ? 10 : -1);
-    if (!nightgrid) {
+            form->setVerticalSpacing(dossier ? 10 : -1);
+    if (!dossier) {
         setStyleSheet(QString());
         adjustSize();
         return;
@@ -259,7 +259,7 @@ void SettingsDialog::load()
     m_sound->setCurrentIndex(std::max(0, m_sound->findData(settings.captureSound())));
     m_login->setChecked(Platform::launchesAtLogin());
     m_clipboardMode->setCurrentIndex(m_clipboardMode->findData(toString(settings.clipboardMode())));
-    m_theme->setCurrentIndex(settings.theme() == Theme::Nightgrid ? 1 : 0);
+    m_theme->setCurrentIndex(settings.theme() == Theme::Dossier ? 1 : 0);
     applyTheme();
     if (m_updates) {
         const QSignalBlocker d(m_updates);

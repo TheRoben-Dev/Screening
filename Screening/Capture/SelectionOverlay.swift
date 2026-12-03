@@ -143,9 +143,9 @@ final class OverlayView: NSView {
     private let shimmerGradient = CAGradientLayer()
     private let badge = NSHostingView(rootView: SizeBadge(text: ""))
 
-    // Nightgrid swaps the light show for a survey frame: a 1 px hairline, crosshairs on its outer
+    // Dossier swaps the light show for a survey frame: a 1 px hairline, crosshairs on its outer
     // corners and one red square at the point being dragged. Nothing moves on its own.
-    private let nightgrid = AppTheme.isNightgrid
+    private let dossier = AppTheme.isDossier
     private let hairline = CAShapeLayer()
     private let crosshairs = CAShapeLayer()
     private let nowMark = CALayer()
@@ -155,8 +155,8 @@ final class OverlayView: NSView {
         didSet {
             guard selection != oldValue else { return }
             // Hovering glides between windows. Dragging has to track the pointer exactly.
-            // Nightgrid cuts straight to the new frame: its motion budget has no room for a glide.
-            updateLayers(animated: !nightgrid && owner?.mode == .window && oldValue != nil && selection != nil)
+            // Dossier cuts straight to the new frame: its motion budget has no room for a glide.
+            updateLayers(animated: !dossier && owner?.mode == .window && oldValue != nil && selection != nil)
         }
     }
 
@@ -179,8 +179,8 @@ final class OverlayView: NSView {
 
     private func setUpLayers() {
         guard let root = layer else { return }
-        if nightgrid {
-            setUpNightgridLayers(root)
+        if dossier {
+            setUpDossierLayers(root)
             return
         }
 
@@ -236,22 +236,22 @@ final class OverlayView: NSView {
         addSubview(badge)
     }
 
-    private func setUpNightgridLayers(_ root: CALayer) {
-        dim.fillColor = Nightgrid.AppKit.ink0.withAlphaComponent(0.55).cgColor
+    private func setUpDossierLayers(_ root: CALayer) {
+        dim.fillColor = Dossier.AppKit.ink0.withAlphaComponent(0.55).cgColor
         dim.fillRule = .evenOdd
         root.addSublayer(dim)
 
         hairline.fillColor = nil
-        hairline.strokeColor = Nightgrid.AppKit.paper.cgColor
+        hairline.strokeColor = Dossier.AppKit.paper.cgColor
         hairline.lineWidth = 1
         root.addSublayer(hairline)
 
         crosshairs.fillColor = nil
-        crosshairs.strokeColor = Nightgrid.AppKit.paper.cgColor
+        crosshairs.strokeColor = Dossier.AppKit.paper.cgColor
         crosshairs.lineWidth = 1
         root.addSublayer(crosshairs)
 
-        nowMark.backgroundColor = Nightgrid.AppKit.signal.cgColor
+        nowMark.backgroundColor = Dossier.AppKit.signal.cgColor
         nowMark.bounds = CGRect(x: 0, y: 0, width: 5, height: 5)
         nowMark.isHidden = true
         root.addSublayer(nowMark)
@@ -260,7 +260,7 @@ final class OverlayView: NSView {
         addSubview(badge)
     }
 
-    private func updateNightgridLayers(visible: CGRect?) {
+    private func updateDossierLayers(visible: CGRect?) {
         hairline.frame = bounds
         crosshairs.frame = bounds
         guard let visible else {
@@ -311,10 +311,10 @@ final class OverlayView: NSView {
         let visible = selection.flatMap { $0.intersects(bounds) && $0.width >= 1 && $0.height >= 1 ? $0 : nil }
         let dimPath = CGMutablePath()
         dimPath.addRect(bounds)
-        if nightgrid {
+        if dossier {
             if let visible { dimPath.addRect(visible) }
             dim.path = dimPath
-            updateNightgridLayers(visible: visible)
+            updateDossierLayers(visible: visible)
             if let visible { updateBadge(for: visible) } else { badge.isHidden = true }
             return
         }
@@ -350,7 +350,7 @@ final class OverlayView: NSView {
         }
         let scale = frozen.shot.scale
         badge.rootView = SizeBadge(text: "\(Int(selection.width * scale)) × \(Int(selection.height * scale))",
-                                   nightgrid: nightgrid)
+                                   dossier: dossier)
         let size = badge.fittingSize
         var origin = CGPoint(x: selection.midX - size.width / 2, y: selection.maxY + 8)
         if origin.y + size.height > bounds.maxY { origin.y = selection.maxY - size.height - 8 }
@@ -430,16 +430,16 @@ final class OverlayView: NSView {
 
 private struct SizeBadge: View {
     let text: String
-    var nightgrid = false
+    var dossier = false
 
     var body: some View {
-        if nightgrid {
+        if dossier {
             // A readout, not a pill: label and value in mono, square, on Ink 0.
             HStack(spacing: 10) {
                 CapsLabel("Area", size: 9)
                 Text(text.uppercased())
-                    .font(Nightgrid.mono(12, medium: true))
-                    .foregroundStyle(Nightgrid.paper)
+                    .font(Dossier.mono(12, medium: true))
+                    .foregroundStyle(Dossier.paper)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

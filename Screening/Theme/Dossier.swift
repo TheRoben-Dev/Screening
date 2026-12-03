@@ -1,26 +1,26 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// The app's look. Liquid Glass is the default; Nightgrid is the dossier look: near-black, square,
+/// The app's look. Liquid Glass is the default; Dossier is near-black, square,
 /// hairline frames with crosshair corners, mono caps labels and at most three red marks in view.
 enum AppTheme: String, CaseIterable, Identifiable {
-    case liquidGlass, nightgrid
+    case liquidGlass, dossier
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .liquidGlass: "Liquid Glass"
-        case .nightgrid: "Nightgrid"
+        case .dossier: "Dossier"
         }
     }
 
     /// Read inside a view's body, so the view follows a theme change right away.
     static var current: AppTheme { AppSettings.shared.theme }
-    static var isNightgrid: Bool { current == .nightgrid }
+    static var isDossier: Bool { current == .dossier }
 }
 
-enum Nightgrid {
+enum Dossier {
     // MARK: Palette. Neutrals lead; Signal red is for one to three marks per view, never decoration.
 
     static let ink0 = Color(hex: 0x050506)   // Ground
@@ -88,10 +88,10 @@ extension NSColor {
 struct CapsLabel: View {
     let text: String
     var size: CGFloat = 10
-    var color: Color = Nightgrid.paper3
+    var color: Color = Dossier.paper3
     var medium = false
 
-    init(_ text: String, size: CGFloat = 10, color: Color = Nightgrid.paper3, medium: Bool = false) {
+    init(_ text: String, size: CGFloat = 10, color: Color = Dossier.paper3, medium: Bool = false) {
         self.text = text
         self.size = size
         self.color = color
@@ -100,7 +100,7 @@ struct CapsLabel: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(Nightgrid.mono(size, medium: medium))
+            .font(Dossier.mono(size, medium: medium))
             .tracking(size * 0.2)
             .foregroundStyle(color)
             .lineLimit(1)
@@ -114,9 +114,9 @@ struct IndexedHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CapsLabel(String(format: "%02d", index), color: Nightgrid.paper2)
+            CapsLabel(String(format: "%02d", index), color: Dossier.paper2)
             CapsLabel(title)
-            Rectangle().fill(Nightgrid.rule).frame(height: 1)
+            Rectangle().fill(Dossier.rule).frame(height: 1)
         }
     }
 }
@@ -142,23 +142,23 @@ struct Crosshairs: Shape {
 
 /// A square ground with a 1 px frame. No glow, no shadow, radius 0.
 struct HairlinePanel: View {
-    var fill: Color = Nightgrid.ink0
+    var fill: Color = Dossier.ink0
     var opacity: Double = 0.96
 
     var body: some View {
         Rectangle().fill(fill.opacity(opacity))
-            .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+            .overlay { Rectangle().strokeBorder(Dossier.rule, lineWidth: 1) }
     }
 }
 
 extension View {
-    /// The Nightgrid stand-in for a glass surface.
+    /// The Dossier stand-in for a glass surface.
     func hairlinePanel(opacity: Double = 0.96) -> some View {
         background { HairlinePanel(opacity: opacity) }
     }
 
     /// Crosshairs on the outer corners, `outset` points beyond the view's edge.
-    func crosshairCorners(outset: CGFloat = 0, arm: CGFloat = 4, color: Color = Nightgrid.paper3) -> some View {
+    func crosshairCorners(outset: CGFloat = 0, arm: CGFloat = 4, color: Color = Dossier.paper3) -> some View {
         overlay {
             Crosshairs(arm: arm)
                 .stroke(color, lineWidth: 1)
@@ -171,28 +171,28 @@ extension View {
 // MARK: Controls
 
 /// Mono caps in a hairline box; pressing inverts it.
-struct NightgridButtonStyle: ButtonStyle {
+struct DossierButtonStyle: ButtonStyle {
     var prominent = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let inverted = configuration.isPressed
         configuration.label
-            .font(Nightgrid.mono(10, medium: true))
+            .font(Dossier.mono(10, medium: true))
             .tracking(2)
             .textCase(.uppercase)
-            .foregroundStyle(inverted ? Nightgrid.ink0 : (isEnabled ? (prominent ? Nightgrid.paper : Nightgrid.paper2)
-                                                                  : Nightgrid.paper3))
+            .foregroundStyle(inverted ? Dossier.ink0 : (isEnabled ? (prominent ? Dossier.paper : Dossier.paper2)
+                                                                  : Dossier.paper3))
             .padding(.horizontal, 10)
             .frame(minHeight: 24)
-            .background(inverted ? Nightgrid.paper : Color.clear)
-            .overlay { Rectangle().strokeBorder(prominent ? Nightgrid.paper2 : Nightgrid.rule, lineWidth: 1) }
+            .background(inverted ? Dossier.paper : Color.clear)
+            .overlay { Rectangle().strokeBorder(prominent ? Dossier.paper2 : Dossier.rule, lineWidth: 1) }
             .contentShape(Rectangle())
     }
 }
 
 /// Label on the left, an ON/OFF block on the right. On is inverted, not coloured.
-struct NightgridToggleStyle: ToggleStyle {
+struct DossierToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
@@ -203,16 +203,16 @@ struct NightgridToggleStyle: ToggleStyle {
                 HStack(spacing: 0) {
                     Text("ON")
                         .frame(width: 30, height: 18)
-                        .foregroundStyle(configuration.isOn ? Nightgrid.ink0 : Nightgrid.paper3)
-                        .background(configuration.isOn ? Nightgrid.paper : Color.clear)
+                        .foregroundStyle(configuration.isOn ? Dossier.ink0 : Dossier.paper3)
+                        .background(configuration.isOn ? Dossier.paper : Color.clear)
                     Text("OFF")
                         .frame(width: 30, height: 18)
-                        .foregroundStyle(configuration.isOn ? Nightgrid.paper3 : Nightgrid.paper)
-                        .background(configuration.isOn ? Color.clear : Nightgrid.ink2)
+                        .foregroundStyle(configuration.isOn ? Dossier.paper3 : Dossier.paper)
+                        .background(configuration.isOn ? Color.clear : Dossier.ink2)
                 }
-                .font(Nightgrid.mono(9, medium: true))
+                .font(Dossier.mono(9, medium: true))
                 .tracking(1.8)
-                .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+                .overlay { Rectangle().strokeBorder(Dossier.rule, lineWidth: 1) }
             }
             .contentShape(Rectangle())
         }
@@ -222,7 +222,7 @@ struct NightgridToggleStyle: ToggleStyle {
 }
 
 /// A pop-up of choices, drawn as a hairline box with the value in mono caps.
-struct NightgridPicker<Value: Hashable & Identifiable>: View {
+struct DossierPicker<Value: Hashable & Identifiable>: View {
     @Binding var selection: Value
     let options: [Value]
     let title: (Value) -> String
@@ -238,14 +238,14 @@ struct NightgridPicker<Value: Hashable & Identifiable>: View {
             }
         } label: {
             HStack(spacing: 10) {
-                CapsLabel(title(selection), color: Nightgrid.paper, medium: true)
+                CapsLabel(title(selection), color: Dossier.paper, medium: true)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .regular))
-                    .foregroundStyle(Nightgrid.paper3)
+                    .foregroundStyle(Dossier.paper3)
             }
             .padding(.horizontal, 10)
             .frame(height: 24)
-            .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+            .overlay { Rectangle().strokeBorder(Dossier.rule, lineWidth: 1) }
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -272,7 +272,7 @@ struct LiveDot: View {
     }
 
     private var dot: some View {
-        Rectangle().fill(Nightgrid.signal).frame(width: size, height: size)
+        Rectangle().fill(Dossier.signal).frame(width: size, height: size)
     }
 }
 

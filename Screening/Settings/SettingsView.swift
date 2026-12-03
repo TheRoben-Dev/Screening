@@ -18,14 +18,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let window { AppPresence.show(window) }
     }
 
-    /// Nightgrid runs the window dark on Ink 0, with the title bar part of the page.
+    /// Dossier runs the window dark on Ink 0, with the title bar part of the page.
     func applyTheme() {
         guard let window else { return }
-        let nightgrid = AppTheme.isNightgrid
-        window.appearance = nightgrid ? NSAppearance(named: .darkAqua) : nil
-        window.backgroundColor = nightgrid ? Nightgrid.AppKit.ink0 : .windowBackgroundColor
-        window.titlebarAppearsTransparent = nightgrid
-        window.titleVisibility = nightgrid ? .hidden : .visible
+        let dossier = AppTheme.isDossier
+        window.appearance = dossier ? NSAppearance(named: .darkAqua) : nil
+        window.backgroundColor = dossier ? Dossier.AppKit.ink0 : .windowBackgroundColor
+        window.titlebarAppearsTransparent = dossier
+        window.titleVisibility = dossier ? .hidden : .visible
     }
 }
 
@@ -36,7 +36,7 @@ struct SettingsView: View {
 
     var body: some View {
         Group {
-            if settings.theme == .nightgrid { nightgridBody } else { glassBody }
+            if settings.theme == .dossier { dossierBody } else { glassBody }
         }
         .onChange(of: settings.theme) { _, _ in SettingsWindowController.shared.applyTheme() }
     }
@@ -74,7 +74,7 @@ struct SettingsView: View {
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("Nightgrid is a dark dossier look: square hairline frames, mono labels, one red signal.")
+                Text("Dossier is a dark look: square hairline frames, mono labels, one red signal.")
                     .foregroundStyle(.secondary)
             }
 
@@ -133,45 +133,45 @@ struct SettingsView: View {
         ShortcutRow(action: .display, title: "Entire Screen"), ShortcutRow(action: .text, title: "Text"),
     ]
 
-    // MARK: Nightgrid
+    // MARK: Dossier
 
     /// Laid out like the sheet the language comes from: a dossier header, then two columns of indexed sections.
-    private var nightgridBody: some View {
+    private var dossierBody: some View {
         VStack(alignment: .leading, spacing: 28) {
             dossierHeader
 
             HStack(alignment: .top, spacing: 40) {
                 VStack(alignment: .leading, spacing: 26) {
                     section(1, "Capture") {
-                        NightgridRow("Save to") {
+                        DossierRow("Save to") {
                             HStack(spacing: 10) {
                                 Text(settings.saveFolder.lastPathComponent)
-                                    .font(Nightgrid.mono(11))
-                                    .foregroundStyle(Nightgrid.paper2)
+                                    .font(Dossier.mono(11))
+                                    .foregroundStyle(Dossier.paper2)
                                     .lineLimit(1)
                                     .help(settings.saveFolder.path)
-                                Button("Choose", action: chooseFolder).buttonStyle(NightgridButtonStyle())
+                                Button("Choose", action: chooseFolder).buttonStyle(DossierButtonStyle())
                             }
                         }
-                        NightgridRow("After capture") {
-                            NightgridPicker(selection: $settings.afterCapture, options: AfterCapture.allCases) { $0.title }
+                        DossierRow("After capture") {
+                            DossierPicker(selection: $settings.afterCapture, options: AfterCapture.allCases) { $0.title }
                         }
-                        NightgridToggleRow("Play capture animation", isOn: $settings.playsAnimation)
-                        NightgridToggleRow("Add shadow to screenshots", isOn: $settings.addsShadow)
-                        NightgridRow("Capture sound") {
-                            NightgridPicker(selection: $settings.captureSound, options: CaptureSound.allCases) { $0.title }
+                        DossierToggleRow("Play capture animation", isOn: $settings.playsAnimation)
+                        DossierToggleRow("Add shadow to screenshots", isOn: $settings.addsShadow)
+                        DossierRow("Capture sound") {
+                            DossierPicker(selection: $settings.captureSound, options: CaptureSound.allCases) { $0.title }
                         }
-                        NightgridToggleRow("Open at login", isOn: $launchAtLogin)
+                        DossierToggleRow("Open at login", isOn: $launchAtLogin)
                         footnote("Every capture is saved here and copied to the clipboard.")
                     }
                     section(2, "Updates") {
-                        NightgridToggleRow("Check automatically", isOn: $settings.checksForUpdates)
-                        NightgridRow("Version") {
+                        DossierToggleRow("Check automatically", isOn: $settings.checksForUpdates)
+                        DossierRow("Version") {
                             HStack(spacing: 10) {
                                 Text(Updater.shared.currentVersion)
-                                    .font(Nightgrid.mono(11))
-                                    .foregroundStyle(Nightgrid.paper2)
-                                Button("Check now") { Updater.shared.checkFromMenu() }.buttonStyle(NightgridButtonStyle())
+                                    .font(Dossier.mono(11))
+                                    .foregroundStyle(Dossier.paper2)
+                                Button("Check now") { Updater.shared.checkFromMenu() }.buttonStyle(DossierButtonStyle())
                             }
                         }
                         footnote("Looks for new releases on GitHub once a day. Nothing about you or your screenshots is sent.")
@@ -181,17 +181,17 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 26) {
                     section(3, "Appearance") {
-                        NightgridRow("Theme") {
-                            NightgridPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
+                        DossierRow("Theme") {
+                            DossierPicker(selection: $settings.theme, options: AppTheme.allCases) { $0.title }
                         }
                     }
                     section(4, "Shortcuts") {
-                        ForEach(Self.shortcutRows, id: \.action) { nightgridRecorderRow($0.action, title: $0.title) }
+                        ForEach(Self.shortcutRows, id: \.action) { dossierRecorderRow($0.action, title: $0.title) }
                     }
                     section(5, "Clipboard only") {
-                        nightgridRecorderRow(.clipboardOnly, title: "Shortcut")
-                        NightgridRow("Captures") {
-                            NightgridPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
+                        dossierRecorderRow(.clipboardOnly, title: "Shortcut")
+                        DossierRow("Captures") {
+                            DossierPicker(selection: $settings.clipboardMode, options: CaptureMode.allCases) { $0.title }
                         }
                         footnote("Copies the capture and nothing else. No editor, no file.")
                     }
@@ -204,10 +204,10 @@ struct SettingsView: View {
         .padding(.bottom, 34)
         .fixedSize()
         // The page's own corners, like the sheet the language comes from.
-        .overlay { Crosshairs(arm: 5).stroke(Nightgrid.rule, lineWidth: 1).padding(14) }
-        .background(Nightgrid.ink0)
+        .overlay { Crosshairs(arm: 5).stroke(Dossier.rule, lineWidth: 1).padding(14) }
+        .background(Dossier.ink0)
         .environment(\.colorScheme, .dark)
-        .tint(Nightgrid.paper)
+        .tint(Dossier.paper)
         .modifier(SettingsSideEffects(settings: settings, launchAtLogin: $launchAtLogin))
     }
 
@@ -223,22 +223,22 @@ struct SettingsView: View {
         HStack(alignment: .bottom, spacing: 24) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 14) {
-                    CapsLabel("NG-D", color: Nightgrid.paper2)
+                    CapsLabel("NG-D", color: Dossier.paper2)
                     CapsLabel("Screening · Settings")
                 }
                 Text("Screening")
-                    .font(Nightgrid.display(44))
-                    .foregroundStyle(Nightgrid.paper)
+                    .font(Dossier.display(44))
+                    .foregroundStyle(Dossier.paper)
                 Text(statusLine)
-                    .font(Nightgrid.status(17))
-                    .foregroundStyle(Nightgrid.paper2)
+                    .font(Dossier.status(17))
+                    .foregroundStyle(Dossier.paper2)
             }
             .fixedSize()
             .layoutPriority(1)
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
                 Barcode(message: buildCode)
-                    .foregroundStyle(Nightgrid.paper2)
+                    .foregroundStyle(Dossier.paper2)
                 CapsLabel(buildCode, size: 8)
             }
             .padding(.bottom, 6)
@@ -264,17 +264,17 @@ struct SettingsView: View {
     private func footnote(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(Nightgrid.paper3)
+            .foregroundStyle(Dossier.paper3)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
     }
 
-    private func nightgridRecorderRow(_ action: CaptureAction, title: String) -> some View {
-        NightgridRow {
+    private func dossierRecorderRow(_ action: CaptureAction, title: String) -> some View {
+        DossierRow {
             HStack(spacing: 10) {
                 Text(title)
                 if hotKeys.failed.contains(action) {
-                    CapsLabel("In use", size: 9, color: Nightgrid.signal)
+                    CapsLabel("In use", size: 9, color: Dossier.signal)
                         .help("Another app already uses this shortcut")
                 }
             }
@@ -314,8 +314,8 @@ private struct SettingsSideEffects: ViewModifier {
     }
 }
 
-/// A row on the Nightgrid page: body text on the left, the control on the right, a hairline under it.
-private struct NightgridRow<Label: View, Content: View>: View {
+/// A row on the Dossier page: body text on the left, the control on the right, a hairline under it.
+private struct DossierRow<Label: View, Content: View>: View {
     let label: Label
     let content: Content
 
@@ -328,22 +328,22 @@ private struct NightgridRow<Label: View, Content: View>: View {
         HStack(spacing: 12) {
             label
                 .font(.system(size: 13))
-                .foregroundStyle(Nightgrid.paper)
+                .foregroundStyle(Dossier.paper)
             Spacer(minLength: 12)
             content
         }
         .frame(minHeight: 40)
-        .overlay(alignment: .bottom) { Rectangle().fill(Nightgrid.rule.opacity(0.6)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Dossier.rule.opacity(0.6)).frame(height: 1) }
     }
 }
 
-extension NightgridRow where Label == Text {
+extension DossierRow where Label == Text {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.init(label: { Text(title) }, content: content)
     }
 }
 
-private struct NightgridToggleRow: View {
+private struct DossierToggleRow: View {
     let title: String
     @Binding var isOn: Bool
 
@@ -356,11 +356,11 @@ private struct NightgridToggleRow: View {
         Toggle(isOn: $isOn) {
             Text(title)
                 .font(.system(size: 13))
-                .foregroundStyle(Nightgrid.paper)
+                .foregroundStyle(Dossier.paper)
         }
-        .toggleStyle(NightgridToggleStyle())
+        .toggleStyle(DossierToggleStyle())
         .frame(minHeight: 40)
-        .overlay(alignment: .bottom) { Rectangle().fill(Nightgrid.rule.opacity(0.6)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Dossier.rule.opacity(0.6)).frame(height: 1) }
     }
 }
 
@@ -371,7 +371,7 @@ private struct HotKeyRecorder: View {
     @State private var monitor: Any?
 
     var body: some View {
-        if settings.theme == .nightgrid { nightgridBody } else { glassBody }
+        if settings.theme == .dossier { dossierBody } else { glassBody }
     }
 
     private var glassBody: some View {
@@ -394,29 +394,29 @@ private struct HotKeyRecorder: View {
     }
 
     /// While recording, the live dot blinks beside the prompt: the one moving thing on the page.
-    private var nightgridBody: some View {
+    private var dossierBody: some View {
         HStack(spacing: 8) {
             if settings.hotKeys[action] != nil, !isRecording {
                 Button("Clear", systemImage: "xmark", action: clear)
                     .labelStyle(.iconOnly)
                     .font(.system(size: 9, weight: .regular))
                     .buttonStyle(.plain)
-                    .foregroundStyle(Nightgrid.paper3)
+                    .foregroundStyle(Dossier.paper3)
             }
             Button(action: toggleRecording) {
                 HStack(spacing: 8) {
                     if isRecording { LiveDot() }
                     Text(isRecording ? "TYPE SHORTCUT" : label)
-                        .font(Nightgrid.mono(isRecording ? 10 : 12, medium: true))
+                        .font(Dossier.mono(isRecording ? 10 : 12, medium: true))
                         .tracking(isRecording ? 2 : 1)
-                        .foregroundStyle(isRecording || settings.hotKeys[action] != nil ? Nightgrid.paper : Nightgrid.paper3)
+                        .foregroundStyle(isRecording || settings.hotKeys[action] != nil ? Dossier.paper : Dossier.paper3)
                 }
                 .frame(minWidth: 96)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(isRecording ? Nightgrid.ink2 : Color.clear)
+                .background(isRecording ? Dossier.ink2 : Color.clear)
                 .overlay {
-                    Rectangle().strokeBorder(isRecording ? Nightgrid.paper2 : Nightgrid.rule, lineWidth: isRecording ? 2 : 1)
+                    Rectangle().strokeBorder(isRecording ? Dossier.paper2 : Dossier.rule, lineWidth: isRecording ? 2 : 1)
                 }
                 .contentShape(Rectangle())
             }

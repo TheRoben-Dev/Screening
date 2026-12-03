@@ -137,14 +137,14 @@ private struct ThumbnailView: View {
     }
 }
 
-/// Glass with rounded corners, or in Nightgrid a square Ink 0 mat with a hairline and corner crosshairs,
+/// Glass with rounded corners, or in Dossier a square Ink 0 mat with a hairline and corner crosshairs,
 /// drawn inside the panel's edge so nothing is clipped.
 private struct ThumbnailSurface: ViewModifier {
     func body(content: Content) -> some View {
-        if AppTheme.isNightgrid {
+        if AppTheme.isDossier {
             content
                 .background { HairlinePanel(opacity: 1).padding(4) }
-                .overlay { Crosshairs(arm: 4).stroke(Nightgrid.paper3, lineWidth: 1).padding(4).allowsHitTesting(false) }
+                .overlay { Crosshairs(arm: 4).stroke(Dossier.paper3, lineWidth: 1).padding(4).allowsHitTesting(false) }
                 .contentShape(Rectangle())
         } else {
             content
@@ -156,14 +156,14 @@ private struct ThumbnailSurface: ViewModifier {
 
 @ViewBuilder
 private func floatingButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-    if AppTheme.isNightgrid {
+    if AppTheme.isDossier {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 9, weight: .regular))
-                .foregroundStyle(Nightgrid.paper)
+                .foregroundStyle(Dossier.paper)
                 .frame(width: 22, height: 22)
-                .background(Nightgrid.ink0)
-                .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+                .background(Dossier.ink0)
+                .overlay { Rectangle().strokeBorder(Dossier.rule, lineWidth: 1) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -205,8 +205,8 @@ final class PinnedImage {
 
         panel = makeFloatingPanel(size: size)
         panel.level = .floating
-        // Nightgrid replaces the shadow with a hairline frame.
-        panel.hasShadow = !AppTheme.isNightgrid
+        // Dossier replaces the shadow with a hairline frame.
+        panel.hasShadow = !AppTheme.isDossier
         panel.isMovableByWindowBackground = true
         panel.setFrameOrigin(CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
 
@@ -235,8 +235,8 @@ private struct PinnedView: View {
         Image(nsImage: image)
             .resizable()
             .overlay {
-                if AppTheme.isNightgrid {
-                    Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1).allowsHitTesting(false)
+                if AppTheme.isDossier {
+                    Rectangle().strokeBorder(Dossier.rule, lineWidth: 1).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -283,11 +283,11 @@ private struct MessageLabel: View {
     let text: String
 
     var body: some View {
-        if AppTheme.isNightgrid {
+        if AppTheme.isDossier {
             // A dossier slip: red square for "now", the message in mono caps, crosshairs on the corners.
             HStack(spacing: 12) {
                 LiveDot(size: 6, blinks: false)
-                CapsLabel(text, size: 11, color: Nightgrid.paper, medium: true)
+                CapsLabel(text, size: 11, color: Dossier.paper, medium: true)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)

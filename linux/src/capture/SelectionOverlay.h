@@ -54,7 +54,7 @@ protected:
 
 private:
     QRect selection() const;
-    void paintNightgrid(QPainter &painter);
+    void paintDossier(QPainter &painter);
 
     SelectionSession *m_session;
     int m_index;

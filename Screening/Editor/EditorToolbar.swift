@@ -54,7 +54,7 @@ struct EditorToolbarContent: View {
     @Namespace private var glass
     @State private var showsStylePopover = false
 
-    private var nightgrid: Bool { AppTheme.isNightgrid }
+    private var dossier: Bool { AppTheme.isDossier }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -122,15 +122,15 @@ struct EditorToolbarContent: View {
                     model.choose(tool)
                 } label: {
                     Image(systemName: tool.symbol)
-                        .fontWeight(nightgrid ? .light : nil)
+                        .fontWeight(dossier ? .light : nil)
                         .frame(width: 32, height: 32)
                         .foregroundStyle(toolForeground(selected: model.tool == tool))
                         .background {
                             if model.tool == tool {
-                                // Nightgrid marks the active tool by inverting it, not with colour.
-                                if nightgrid {
+                                // Dossier marks the active tool by inverting it, not with colour.
+                                if dossier {
                                     Rectangle()
-                                        .fill(Nightgrid.paper)
+                                        .fill(Dossier.paper)
                                         .matchedGeometryEffect(id: "tool", in: selection)
                                 } else {
                                     Circle()
@@ -152,8 +152,8 @@ struct EditorToolbarContent: View {
                 model.setShowsAllTools(!model.showsAllTools)
             } label: {
                 Image(systemName: model.showsAllTools ? "chevron.backward" : "ellipsis")
-                    .fontWeight(nightgrid ? .light : nil)
-                    .foregroundStyle(nightgrid ? Nightgrid.paper2 : Color.primary)
+                    .fontWeight(dossier ? .light : nil)
+                    .foregroundStyle(dossier ? Dossier.paper2 : Color.primary)
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())
                     .contentTransition(.symbolEffect(.replace))
@@ -198,7 +198,7 @@ struct EditorToolbarContent: View {
         Button {
             showsStylePopover.toggle()
         } label: {
-            swatch(model.color, size: nightgrid ? 16 : 20)
+            swatch(model.color, size: dossier ? 16 : 20)
                 .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
@@ -214,7 +214,7 @@ struct EditorToolbarContent: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .modifier(NightgridPopover(isOn: nightgrid))
+            .modifier(DossierPopover(isOn: dossier))
         }
     }
 
@@ -223,12 +223,12 @@ struct EditorToolbarContent: View {
             Button {
                 model.color = color
             } label: {
-                swatch(color, size: nightgrid ? 16 : 18)
-                    .padding(nightgrid ? 3 : 2)
+                swatch(color, size: dossier ? 16 : 18)
+                    .padding(dossier ? 3 : 2)
                     .overlay {
                         if model.color == color {
-                            if nightgrid {
-                                Rectangle().strokeBorder(Nightgrid.paper, lineWidth: 1)
+                            if dossier {
+                                Rectangle().strokeBorder(Dossier.paper, lineWidth: 1)
                             } else {
                                 Circle().strokeBorder(Color.primary, lineWidth: 1.5)
                             }
@@ -246,8 +246,8 @@ struct EditorToolbarContent: View {
                 model.setSize(size)
             } label: {
                 Group {
-                    if nightgrid {
-                        Rectangle().fill(model.size == size ? Nightgrid.paper : Nightgrid.paper3)
+                    if dossier {
+                        Rectangle().fill(model.size == size ? Dossier.paper : Dossier.paper3)
                     } else {
                         Circle().fill(model.size == size ? Color.primary : Color.secondary.opacity(0.6))
                     }
@@ -291,8 +291,8 @@ struct EditorToolbarContent: View {
 
     @ViewBuilder
     private func cropLabel(_ title: String, prominent: Bool) -> some View {
-        if nightgrid {
-            CapsLabel(title, size: 10, color: prominent ? Nightgrid.paper : Nightgrid.paper2, medium: true)
+        if dossier {
+            CapsLabel(title, size: 10, color: prominent ? Dossier.paper : Dossier.paper2, medium: true)
         } else {
             Text(title).fontWeight(prominent ? .semibold : nil)
         }
@@ -312,7 +312,7 @@ struct EditorToolbarContent: View {
                     .foregroundStyle(toolForeground(selected: model.showsShadow))
                     .background {
                         if model.showsShadow {
-                            if nightgrid { Rectangle().fill(Nightgrid.paper) } else { Circle().fill(Color.accentColor) }
+                            if dossier { Rectangle().fill(Dossier.paper) } else { Circle().fill(Color.accentColor) }
                         }
                     }
                     .contentShape(Rectangle())
@@ -363,15 +363,15 @@ struct EditorToolbarContent: View {
 
     private func menuLabel(_ image: Image) -> some View {
         image
-            .fontWeight(nightgrid ? .light : nil)
-            .foregroundStyle(nightgrid ? Nightgrid.paper : Color.primary)
+            .fontWeight(dossier ? .light : nil)
+            .foregroundStyle(dossier ? Dossier.paper : Color.primary)
             .frame(width: 40, height: 40)
             .contentShape(Circle())
     }
 
     /// SF Symbols' "shadow" is a text-formatting glyph, so draw a card casting a shadow instead.
     private var shadowGlyph: some View {
-        let radius: CGFloat = nightgrid ? 0 : 3
+        let radius: CGFloat = dossier ? 0 : 3
         return ZStack {
             RoundedRectangle(cornerRadius: radius)
                 .opacity(0.4)
@@ -383,15 +383,15 @@ struct EditorToolbarContent: View {
         }
     }
 
-    /// In Nightgrid, Done is the toolbar's one Signal-red mark.
+    /// In Dossier, Done is the toolbar's one Signal-red mark.
     @ViewBuilder
     private var doneButton: some View {
-        if nightgrid {
+        if dossier {
             Button(action: onDone) {
-                CapsLabel("Done", size: 11, color: Nightgrid.paper, medium: true)
+                CapsLabel("Done", size: 11, color: Dossier.paper, medium: true)
                     .padding(.horizontal, 18)
                     .frame(height: 40)
-                    .background(Nightgrid.signal)
+                    .background(Dossier.signal)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -404,14 +404,14 @@ struct EditorToolbarContent: View {
     }
 
     private func toolForeground(selected: Bool) -> Color {
-        if nightgrid { return selected ? Nightgrid.ink0 : Nightgrid.paper }
+        if dossier { return selected ? Dossier.ink0 : Dossier.paper }
         return selected ? Color.white : Color.primary
     }
 
     @ViewBuilder
     private var separator: some View {
-        if nightgrid {
-            Rectangle().fill(Nightgrid.rule).frame(width: 1, height: 18)
+        if dossier {
+            Rectangle().fill(Dossier.rule).frame(width: 1, height: 18)
         } else {
             Divider().frame(height: 18)
         }
@@ -419,10 +419,10 @@ struct EditorToolbarContent: View {
 
     @ViewBuilder
     private func swatch(_ color: AnnotationColor, size: CGFloat) -> some View {
-        if nightgrid {
+        if dossier {
             Rectangle()
                 .fill(Color(nsColor: color.nsColor))
-                .overlay { Rectangle().strokeBorder(Nightgrid.rule, lineWidth: 1) }
+                .overlay { Rectangle().strokeBorder(Dossier.rule, lineWidth: 1) }
                 .frame(width: size, height: size)
         } else {
             Circle()
@@ -435,8 +435,8 @@ struct EditorToolbarContent: View {
     private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .fontWeight(nightgrid ? .light : nil)
-                .foregroundStyle(nightgrid ? Nightgrid.paper : Color.primary)
+                .fontWeight(dossier ? .light : nil)
+                .foregroundStyle(dossier ? Dossier.paper : Color.primary)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }
@@ -463,14 +463,14 @@ private struct DesktopGlass: NSViewRepresentable {
     }
 }
 
-/// The colour and size popover on Ink 0, dark, in Nightgrid. Untouched otherwise.
-private struct NightgridPopover: ViewModifier {
+/// The colour and size popover on Ink 0, dark, in Dossier. Untouched otherwise.
+private struct DossierPopover: ViewModifier {
     let isOn: Bool
 
     func body(content: Content) -> some View {
         if isOn {
             content
-                .presentationBackground(Nightgrid.ink0)
+                .presentationBackground(Dossier.ink0)
                 .environment(\.colorScheme, .dark)
         } else {
             content
@@ -479,10 +479,10 @@ private struct NightgridPopover: ViewModifier {
 }
 
 extension View {
-    /// The theme's surface for a toolbar group: glass, or a Nightgrid hairline panel.
+    /// The theme's surface for a toolbar group: glass, or a Dossier hairline panel.
     @ViewBuilder
     func toolbarSurface() -> some View {
-        if AppTheme.isNightgrid {
+        if AppTheme.isDossier {
             hairlinePanel()
         } else {
             desktopGlass()

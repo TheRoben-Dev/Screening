@@ -14,8 +14,8 @@ enum class CaptureAction { Area, Window, Display, ClipboardOnly, Text };
 
 enum class AfterCapture { Editor, Thumbnail, Nothing };
 
-/// The app's look. Liquid Glass is the default; Nightgrid is the dark dossier look.
-enum class Theme { LiquidGlass, Nightgrid };
+/// The app's look. Liquid Glass is the default; Dossier is the dark look.
+enum class Theme { LiquidGlass, Dossier };
 
 QString toString(CaptureAction action);
 bool captureActionFromString(const QString &name, CaptureAction *out);

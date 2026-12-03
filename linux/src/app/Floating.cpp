@@ -66,20 +66,20 @@ void PinnedImage::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     const QRectF area = imageArea();
-    if (Nightgrid::active()) {
+    if (Dossier::active()) {
         // No shadow: a 1 px hairline and crosshairs in the margin the shadow used to fill.
         p.drawImage(area, m_image);
         p.setRenderHint(QPainter::Antialiasing, false);
-        p.setPen(QPen(Nightgrid::rule(), 1));
+        p.setPen(QPen(Dossier::rule(), 1));
         p.setBrush(Qt::NoBrush);
         p.drawRect(area.toAlignedRect().adjusted(0, 0, -1, -1));
-        Nightgrid::crosshairs(p, area, 7, 4, Nightgrid::paper3());
+        Dossier::crosshairs(p, area, 7, 4, Dossier::paper3());
         if (m_hover) {
             const QRect button = closeButton().toAlignedRect();
-            p.fillRect(button, Nightgrid::ink0());
+            p.fillRect(button, Dossier::ink0());
             p.drawRect(button.adjusted(0, 0, -1, -1));
             p.setRenderHint(QPainter::Antialiasing);
-            paintIcon(p, Icon::Close, closeButton().adjusted(7, 7, -7, -7), Nightgrid::paper());
+            paintIcon(p, Icon::Close, closeButton().adjusted(7, 7, -7, -7), Dossier::paper());
         }
         return;
     }
@@ -186,27 +186,27 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
         setAttribute(Qt::WA_DeleteOnClose);
-        m_nightgrid = Nightgrid::active();
+        m_dossier = Dossier::active();
         QFont f = font();
         f.setPixelSize(14);
         f.setWeight(QFont::Medium);
-        setFont(m_nightgrid ? Nightgrid::mono(12, true) : f);
+        setFont(m_dossier ? Dossier::mono(12, true) : f);
         const QSize text_ = fontMetrics().size(0, text);
-        // Nightgrid: room for the red square and for crosshairs outside the slip.
-        resize(text_.width() + (m_nightgrid ? 80 : 48), text_.height() + (m_nightgrid ? 44 : 32));
+        // Dossier: room for the red square and for crosshairs outside the slip.
+        resize(text_.width() + (m_dossier ? 80 : 48), text_.height() + (m_dossier ? 44 : 32));
     }
 
 protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        if (m_nightgrid) {
+        if (m_dossier) {
             // A dossier slip: red square for "now", the message in mono caps, crosshairs on the corners.
             const QRectF slip = QRectF(rect()).adjusted(10, 10, -10, -10);
-            Nightgrid::panel(p, slip, 1.0);
-            Nightgrid::crosshairs(p, slip, 5, 4, Nightgrid::paper3());
-            p.fillRect(QRectF(slip.left() + 16, slip.center().y() - 3, 6, 6), Nightgrid::signal());
-            p.setPen(Nightgrid::paper());
+            Dossier::panel(p, slip, 1.0);
+            Dossier::crosshairs(p, slip, 5, 4, Dossier::paper3());
+            p.fillRect(QRectF(slip.left() + 16, slip.center().y() - 3, 6, 6), Dossier::signal());
+            p.setPen(Dossier::paper());
             p.drawText(slip.adjusted(34, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft, m_text);
             return;
         }
@@ -222,7 +222,7 @@ protected:
 
 private:
     QString m_text;
-    bool m_nightgrid = false;
+    bool m_dossier = false;
 };
 
 QPointer<MessageBubble> g_bubble;

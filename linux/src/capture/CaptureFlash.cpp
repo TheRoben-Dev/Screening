@@ -238,41 +238,122 @@ private:
     QElapsedTimer m_clock;
 };
 
-/// Nightgrid's confirmation: one step of light, then a hairline frame with crosshair corners and a slip
-/// logging what was taken and when, held until the flash ends. No easing, no waves.
-class NightgridStamp : public QWidget {
+/// Dossier's confirmation: the capture turns to a dot matrix. A band of square dots, each sized by the
+/// brightness under it, sweeps out from the centre in 24 fps steps and leaves the screen as it was;
+/// the centre dot is the one Signal-red mark. A hairline frame with crosshair corners holds the capture,
+/// and a slip logs what was taken and when. With reduced motion, only the frame and slip show.
+class DossierStamp : public QWidget {
 public:
-    NightgridStamp(const Screenshot &shot)
+    DossierStamp(const Screenshot &shot)
         : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowTransparentForInput
                                | Qt::WindowDoesNotAcceptFocus | Qt::Tool)
         , m_rect(shot.screenRect)
         , m_pixels(QSize(qRound(shot.screenRect.width() * shot.scale), qRound(shot.screenRect.height() * shot.scale)))
         , m_time(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")))
+        , m_animates(!Platform::reducesMotion())
     {
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
         if (!Platform::makeLayerSurface(this, shot.screen, Platform::Layer::Overlay, Platform::Keyboard::None, true))
             setGeometry(shot.screen->geometry());
-        QTimer::singleShot(90, this, [this] {
-            m_lit = false; // A step, not a fade.
+        if (m_animates)
+            sampleDots(shot);
+        m_clock.start();
+        auto *timer = new QTimer(this);
+        timer->setInterval(1000 / kFps);
+        connect(timer, &QTimer::timeout, this, [this, timer] {
             update();
+            if (m_clock.elapsed() > kSweepEndMs + 100)
+                timer->stop(); // Nothing moves after the sweep.
         });
+        timer->start();
     }
 
 protected:
+    static constexpr int kFps = 24;
+    static constexpr qreal kCell = 9;          // Logical pixels per dot
+    static constexpr int kInMs = 380;          // The leading edge reaches the farthest corner
+    static constexpr int kOutStartMs = 140;    // The trailing edge sets off
+    static constexpr int kSweepEndMs = 600;    // and reaches the farthest corner
+
+    /// Brightness per cell, from the frozen screen under the capture.
+    void sampleDots(const Screenshot &shot)
+    {
+        m_cols = std::max(1, int(std::ceil(m_rect.width() / kCell)));
+        m_rows = std::max(1, int(std::ceil(m_rect.height() / kCell)));
+        if (shot.backdrop.isNull())
+            return;
+        const qreal s = shot.scale;
+        const QRect source = QRectF(m_rect.x() * s, m_rect.y() * s, m_rect.width() * s, m_rect.height() * s)
+                                 .toAlignedRect().intersected(shot.backdrop.rect());
+        const QImage small = shot.backdrop.copy(source)
+                                 .scaled(m_cols, m_rows, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                 .convertToFormat(QImage::Format_Grayscale8);
+        m_luma.resize(m_cols * m_rows);
+        for (int y = 0; y < small.height() && y < m_rows; ++y) {
+            const uchar *line = small.constScanLine(y);
+            for (int x = 0; x < small.width() && x < m_cols; ++x)
+                m_luma[y * m_cols + x] = line[x] / 255.0f;
+        }
+    }
+
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, false);
-        if (m_lit)
-            p.fillRect(m_rect, QColor(0xEC, 0xEA, 0xE5, 40));
-        p.setPen(QPen(Nightgrid::paper(), 1));
+        // Time moves in whole frames, so the sweep steps rather than glides.
+        const qreal frameMs = 1000.0 / kFps;
+        const qreal t = std::floor(m_clock.elapsed() / frameMs) * frameMs;
+
+        if (m_animates && !m_luma.isEmpty() && t < kSweepEndMs)
+            paintDots(p, t);
+
+        p.setPen(QPen(Dossier::paper(), 1));
         p.setBrush(Qt::NoBrush);
         p.drawRect(m_rect.adjusted(0, 0, -1, -1));
-        Nightgrid::crosshairs(p, QRectF(m_rect), 8, 5, Nightgrid::paper());
+        Dossier::crosshairs(p, QRectF(m_rect), 8, 5, Dossier::paper());
+        if (!m_animates || t >= kSweepEndMs - 120)
+            paintSlip(p);
+    }
 
+    void paintDots(QPainter &p, qreal t)
+    {
+        const QPointF origin = QRectF(m_rect).center();
+        const qreal far = std::hypot(m_rect.width() / 2.0, m_rect.height() / 2.0) + kCell;
+        const qreal lead = std::min(1.0, t / kInMs) * far;
+        const qreal trail = std::clamp((t - kOutStartMs) / (kSweepEndMs - kOutStartMs), 0.0, 1.0) * far;
+        QColor ground = Dossier::ink0();
+        ground.setAlphaF(0.88);
+        const int originCol = std::clamp(int((origin.x() - m_rect.x()) / kCell), 0, m_cols - 1);
+        const int originRow = std::clamp(int((origin.y() - m_rect.y()) / kCell), 0, m_rows - 1);
+        p.save();
+        p.setClipRect(m_rect);
+        for (int row = 0; row < m_rows; ++row) {
+            for (int col = 0; col < m_cols; ++col) {
+                const QRectF cell(m_rect.x() + col * kCell, m_rect.y() + row * kCell, kCell, kCell);
+                const qreal d = std::hypot(cell.center().x() - origin.x(), cell.center().y() - origin.y());
+                if (d > lead || d <= trail)
+                    continue;
+                p.fillRect(cell, ground);
+                // The leading edge is the beam: full dots. Behind it, dots take the brightness of the screen.
+                const bool edge = lead - d < kCell * 2.2 && lead < far;
+                const qreal level = edge ? 1.0 : 0.18 + 0.72 * m_luma[row * m_cols + col];
+                const qreal size = std::max(1.0, std::round((kCell - 2) * level));
+                const QRectF dot(cell.center() - QPointF(size / 2, size / 2), QSizeF(size, size));
+                p.fillRect(dot.toAlignedRect(), Dossier::paper());
+            }
+        }
+        // Where the sweep started stays marked in red until it ends: "now", in the sheet's terms.
+        const QRectF start(m_rect.x() + originCol * kCell, m_rect.y() + originRow * kCell, kCell, kCell);
+        p.fillRect(start, ground);
+        p.fillRect(start.adjusted(1, 1, -1, -1).toAlignedRect(), Dossier::signal());
+        p.restore();
+    }
+
+    void paintSlip(QPainter &p)
+    {
         const QString size = QStringLiteral("%1 × %2").arg(m_pixels.width()).arg(m_pixels.height());
-        const QFont strong = Nightgrid::mono(11, true), plain = Nightgrid::mono(11);
+        const QFont strong = Dossier::mono(11, true), plain = Dossier::mono(11);
         const QString captured = tr("Captured");
         const qreal w1 = QFontMetricsF(strong).horizontalAdvance(captured.toUpper());
         const qreal w2 = QFontMetricsF(plain).horizontalAdvance(size);
@@ -282,16 +363,16 @@ protected:
         if (y + slip.height() > height() - 8)
             y = std::max<qreal>(m_rect.bottom() - slip.height() - 12, 8);
         slip.moveTopLeft(QPointF(std::clamp<qreal>(m_rect.left(), 8, width() - slip.width() - 8), y));
-        Nightgrid::panel(p, slip, 1.0);
+        Dossier::panel(p, slip, 1.0);
         qreal x = slip.left() + 10;
-        p.fillRect(QRectF(x, slip.center().y() - 3, 6, 6), Nightgrid::signal());
+        p.fillRect(QRectF(x, slip.center().y() - 3, 6, 6), Dossier::signal());
         x += 16;
         p.setFont(strong);
-        p.setPen(Nightgrid::paper());
+        p.setPen(Dossier::paper());
         p.drawText(QRectF(x, slip.top(), w1 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, captured);
         x += w1 + 12;
         p.setFont(plain);
-        p.setPen(Nightgrid::paper2());
+        p.setPen(Dossier::paper2());
         p.drawText(QRectF(x, slip.top(), w2 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, size);
         x += w2 + 12;
         p.drawText(QRectF(x, slip.top(), w3 + 2, slip.height()), Qt::AlignVCenter | Qt::AlignLeft, m_time);
@@ -301,7 +382,10 @@ private:
     QRect m_rect;
     QSize m_pixels;
     QString m_time;
-    bool m_lit = true;
+    bool m_animates;
+    QElapsedTimer m_clock;
+    int m_cols = 0, m_rows = 0;
+    QList<float> m_luma;
 };
 
 QPointer<QObject> g_current;
@@ -326,8 +410,8 @@ void play(const Screenshot &shot)
     if (!shot.screen || shot.backdrop.isNull() || shot.screenRect.isEmpty())
         return;
     QObject *flash = nullptr;
-    if (Nightgrid::active()) {
-        auto *widget = new NightgridStamp(shot);
+    if (Dossier::active()) {
+        auto *widget = new DossierStamp(shot);
         widget->show();
         flash = widget;
     } else if (!Platform::reducesMotion() && !qEnvironmentVariableIsSet("SCREENING_NO_GL_ANIMATION")) {

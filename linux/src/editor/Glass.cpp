@@ -63,9 +63,9 @@ void paint(QPainter &p, const QPainterPath &shape, bool dark, bool blurred, bool
 #include <QFont>
 #include <QFontDatabase>
 
-namespace Nightgrid {
+namespace Dossier {
 
-bool active() { return Settings::instance().theme() == Theme::Nightgrid; }
+bool active() { return Settings::instance().theme() == Theme::Dossier; }
 
 void loadFonts()
 {
