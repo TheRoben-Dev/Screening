@@ -1,12 +1,15 @@
 #include "EditorToolbar.h"
 
 #include "Glass.h"
+#include "app/Platform.h"
 
 #include <QHelpEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
+
+#include <cmath>
 
 namespace {
 constexpr qreal kHeight = 44;      // Capsule height
@@ -24,6 +27,22 @@ EditorToolbar::EditorToolbar(EditorModel *model, QWidget *parent)
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
     setFocusPolicy(Qt::NoFocus);
+    m_animation.setDuration(300);
+    m_animation.setEasingCurve(QEasingCurve::OutCubic);
+    m_animation.setStartValue(0.0);
+    m_animation.setEndValue(1.0);
+    connect(&m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        m_progress = value.toReal();
+        update();
+        emit glassChanged(); // The compositor's blur follows the capsules as they move.
+    });
+    connect(&m_animation, &QVariantAnimation::finished, this, [this] {
+        m_progress = 1;
+        m_from.clear();
+        resize(int(std::ceil(contentWidth(m_groups) + 1)), height());
+        update();
+        emit glassChanged();
+    });
     connect(model, &EditorModel::changed, this, [this] { relayout(m_available); });
     connect(model, &EditorModel::toolChanged, this, [this] { relayout(m_available); });
 }
@@ -60,6 +79,7 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
             return Icon::Select;
         }();
         item.tooltip = QStringLiteral("%1  (%2)").arg(info.title, info.shortcut.toUpper());
+        item.key = QStringLiteral("tool:%1").arg(int(info.tool));
         item.checked = model->tool() == info.tool;
         const EditorTool tool = info.tool;
         item.action = [model, tool] { model->choose(tool); };
@@ -69,7 +89,9 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
     more.icon = model->showsAllTools() ? Icon::Less : Icon::More;
     more.tooltip = model->showsAllTools() ? tr("Fewer Tools") : tr("More Tools");
     more.action = [model] { model->setShowsAllTools(!model->showsAllTools()); };
+    more.key = QStringLiteral("more");
     tools.items << more;
+    tools.key = QStringLiteral("tools");
     groups << tools;
 
     // Style, or crop controls.
@@ -91,6 +113,9 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
         if (compact) {
             reset.kind = apply.kind = Kind::Icon;
         }
+        reset.key = QStringLiteral("reset");
+        apply.key = QStringLiteral("apply");
+        crop.key = QStringLiteral("crop");
         crop.items << reset << apply;
         groups << crop;
     } else if (model->usesStyle()) {
@@ -98,6 +123,8 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
         Item color;
         color.kind = Kind::Color;
         color.tooltip = tr("Color and Size");
+        color.key = QStringLiteral("color");
+        style.key = QStringLiteral("style");
         style.items << color;
         groups << style;
     }
@@ -119,6 +146,9 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
         shadow.tooltip = model->showsShadow() ? tr("Remove Shadow  (S)") : tr("Add Shadow  (S)");
         shadow.checked = model->showsShadow();
         shadow.action = [model] { model->toggleShadow(); };
+        undo.key = QStringLiteral("undo");
+        redo.key = QStringLiteral("redo");
+        shadow.key = QStringLiteral("shadow");
         history << undo << redo << shadow;
     }
 
@@ -135,6 +165,9 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
     trash.icon = Icon::Trash;
     trash.tooltip = tr("Move Screenshot to Trash");
     trash.action = [self] { emit const_cast<EditorToolbar *>(self)->deleteRequested(); };
+    pin.key = QStringLiteral("pin");
+    copy.key = QStringLiteral("copy");
+    trash.key = QStringLiteral("trash");
 
     if (compact) {
         // History and actions share one menu.
@@ -143,15 +176,19 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
         menu.icon = Icon::More;
         menu.label = QStringLiteral("⋯");
         menu.tooltip = tr("Actions");
+        menu.key = QStringLiteral("menu");
+        actions.key = QStringLiteral("menu");
         actions.items << menu;
         groups << actions;
     } else {
         if (!history.isEmpty()) {
             Group h;
+            h.key = QStringLiteral("history");
             h.items = history;
             groups << h;
         }
         Group actions;
+        actions.key = QStringLiteral("actions");
         actions.items << pin << copy << trash;
         groups << actions;
     }
@@ -163,6 +200,8 @@ QList<EditorToolbar::Group> EditorToolbar::buildGroups(bool compact) const
     doneItem.label = tr("Done");
     doneItem.tooltip = tr("Save and Close  (Ctrl+S)");
     doneItem.action = [self] { emit const_cast<EditorToolbar *>(self)->doneRequested(); };
+    doneItem.key = QStringLiteral("done");
+    done.key = QStringLiteral("done");
     done.items << doneItem;
     groups << done;
     return groups;
@@ -194,12 +233,180 @@ qreal EditorToolbar::measure(const QList<Group> &groups)
 void EditorToolbar::relayout(int availableWidth)
 {
     m_available = availableWidth;
+    // What's on screen now, which is where any movement starts from.
+    const bool wasEmpty = m_groups.isEmpty();
+    const QList<Group> before = m_animation.state() == QAbstractAnimation::Running ? displayGroups() : m_groups;
+    const QRectF selectionBefore = displaySelection();
+    const qreal widthBefore = displayWidth();
+
     m_compact = measure(buildGroups(false)) > availableWidth;
+    const QList<Group> previous = m_groups;
     m_groups = buildGroups(m_compact);
     layoutGroups();
     m_hover = -1;
+
+    // Only a change of shape animates: new or removed items, or items that moved.
+    auto shape = [](const QList<Group> &groups) {
+        QStringList parts;
+        for (const Group &group : groups) {
+            parts << group.key + QLatin1Char('@') + QString::number(group.rect.width());
+            for (const Item &item : group.items)
+                parts << item.key + QLatin1Char('@') + QString::number(item.rect.x()) + (item.checked ? QStringLiteral("*") : QString());
+        }
+        return parts.join(QLatin1Char('|'));
+    };
+    const bool reshaped = shape(previous) != shape(m_groups);
+    const qreal widthAfter = contentWidth(m_groups);
+    const int h = int(kHeight + 2 + kShadowRoom);
+
+    if (reshaped && !wasEmpty && isVisible() && !Platform::reducesMotion()) {
+        m_from = before;
+        m_selectionFrom = selectionBefore;
+        m_progress = 0;
+        // Wide enough for both layouts; the content stays centred, so the parent can keep centring us.
+        resize(int(std::ceil(std::max(widthBefore, widthAfter) + 1)), h);
+        m_animation.stop();
+        m_animation.start();
+    } else if (m_animation.state() != QAbstractAnimation::Running) {
+        m_progress = 1;
+        m_from.clear();
+        resize(int(std::ceil(widthAfter + 1)), h);
+    }
     update();
     emit glassChanged();
+}
+
+qreal EditorToolbar::contentWidth(const QList<Group> &groups)
+{
+    qreal right = 0;
+    for (const Group &group : groups)
+        if (!group.ghost)
+            right = std::max(right, group.rect.right());
+    return right;
+}
+
+QRectF EditorToolbar::selectionRect(const QList<Group> &groups)
+{
+    for (const Group &group : groups)
+        if (group.key == QLatin1String("tools"))
+            for (const Item &item : group.items)
+                if (item.checked)
+                    return item.rect;
+    return {};
+}
+
+namespace {
+QRectF lerp(const QRectF &a, const QRectF &b, qreal t)
+{
+    return QRectF(a.x() + (b.x() - a.x()) * t, a.y() + (b.y() - a.y()) * t,
+                  a.width() + (b.width() - a.width()) * t, a.height() + (b.height() - a.height()) * t);
+}
+}
+
+QList<EditorToolbar::Group> EditorToolbar::displayGroups(QList<Group> *ghosts) const
+{
+    if (m_progress >= 1 || m_from.isEmpty())
+        return m_groups;
+    const qreal t = m_progress;
+    auto findGroup = [](const QList<Group> &groups, const QString &key) -> const Group * {
+        for (const Group &group : groups)
+            if (group.key == key && !group.ghost)
+                return &group;
+        return nullptr;
+    };
+    auto findItem = [](const Group *group, const QString &key) -> const Item * {
+        if (group)
+            for (const Item &item : group->items)
+                if (item.key == key)
+                    return &item;
+        return nullptr;
+    };
+
+    QList<Group> shown = m_groups;
+    for (int g = 0; g < shown.size(); ++g) {
+        Group &group = shown[g];
+        const Group *old = findGroup(m_from, group.key);
+        if (old) {
+            group.rect = lerp(old->rect, group.rect, t);
+        } else {
+            // A new group opens up right after its neighbour, as the groups after it make room.
+            const qreal left = g > 0 ? shown[g - 1].rect.right() + kGroupGap : group.rect.left();
+            for (Item &item : group.items)
+                item.rect.translate(left - group.rect.left(), 0); // Its items ride along with it.
+            group.rect = QRectF(left, group.rect.y(), group.rect.width() * t, group.rect.height());
+            group.opacity = t;
+        }
+        for (Item &item : group.items) {
+            const Item *was = findItem(old, item.key);
+            if (was) {
+                item.rect = lerp(was->rect, item.rect, t);
+                // The inverted look changes hands halfway, as the highlight passes.
+                if (t < 0.5)
+                    item.checked = was->checked;
+            } else {
+                item.opacity = t; // Revealed by its group growing around it.
+            }
+        }
+        if (ghosts && old) {
+            Group leaving;
+            leaving.ghost = true;
+            leaving.key = group.key;
+            leaving.rect = group.rect;
+            leaving.plain = group.plain;
+            for (const Item &item : old->items)
+                if (!findItem(&group, item.key)) {
+                    Item gone = item;
+                    gone.opacity = 1 - t;
+                    gone.checked = item.checked && t < 0.5;
+                    leaving.items << gone;
+                }
+            if (!leaving.items.isEmpty())
+                ghosts->append(leaving);
+        }
+    }
+    if (ghosts) {
+        for (int g = 0; g < m_from.size(); ++g) {
+            const Group &old = m_from[g];
+            if (old.ghost || findGroup(m_groups, old.key))
+                continue;
+            // A group on its way out closes up against the group before it.
+            qreal left = old.rect.left();
+            for (int k = g - 1; k >= 0; --k)
+                if (const Group *before = findGroup(shown, m_from[k].key)) {
+                    left = before->rect.right() + kGroupGap;
+                    break;
+                }
+            Group gone = old;
+            gone.rect = QRectF(left, old.rect.y(), old.rect.width() * (1 - t), old.rect.height());
+            for (Item &item : gone.items)
+                item.rect.translate(left - old.rect.left(), 0);
+            gone.opacity = 1 - t;
+            gone.ghost = false;
+            ghosts->append(gone);
+        }
+    }
+    return shown;
+}
+
+QRectF EditorToolbar::displaySelection() const
+{
+    const QRectF to = selectionRect(m_groups);
+    if (m_progress >= 1 || m_from.isEmpty() || m_selectionFrom.isNull() || to.isNull())
+        return to;
+    return lerp(m_selectionFrom, to, m_progress);
+}
+
+qreal EditorToolbar::displayWidth() const
+{
+    if (m_progress >= 1 || m_from.isEmpty())
+        return contentWidth(m_groups);
+    const qreal from = contentWidth(m_from), to = contentWidth(m_groups);
+    return from + (to - from) * m_progress;
+}
+
+QPointF EditorToolbar::contentOffset() const
+{
+    return QPointF(std::round((width() - 1 - displayWidth()) / 2), 0);
 }
 
 void EditorToolbar::layoutGroups()
@@ -227,14 +434,15 @@ void EditorToolbar::layoutGroups()
         group.rect = QRectF(start, 1, x - start, kHeight);
         x += kGroupGap;
     }
-    resize(int(std::ceil(x - kGroupGap + 1)), int(kHeight + 2 + kShadowRoom));
 }
 
 QRegion EditorToolbar::glassRegion() const
 {
     QRegion region;
     const bool square = Nightgrid::active();
-    for (const Group &group : m_groups) {
+    const QPointF offset = contentOffset();
+    for (Group group : displayGroups()) {
+        group.rect.translate(offset);
         QPainterPath path;
         if (square)
             path.addRect(group.rect);
@@ -247,6 +455,7 @@ QRegion EditorToolbar::glassRegion() const
 
 const EditorToolbar::Item *EditorToolbar::itemAt(QPointF pos) const
 {
+    pos -= contentOffset();
     for (const Group &group : m_groups)
         for (const Item &item : group.items)
             if (item.rect.contains(pos))
@@ -257,10 +466,20 @@ const EditorToolbar::Item *EditorToolbar::itemAt(QPointF pos) const
 void EditorToolbar::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    p.translate(contentOffset());
+    QList<Group> ghosts;
+    const QList<Group> groups = displayGroups(&ghosts);
     if (Nightgrid::active()) {
-        paintNightgrid(p);
-        return;
+        paintNightgrid(p, groups, false);
+        paintNightgrid(p, ghosts, true);
+    } else {
+        paintGlass(p, groups, false);
+        paintGlass(p, ghosts, true);
     }
+}
+
+void EditorToolbar::paintGlass(QPainter &p, const QList<Group> &groups, bool ghosts)
+{
     p.setRenderHint(QPainter::Antialiasing);
     const bool dark = Glass::isDark(this);
     const QColor fg = Glass::foreground(dark);
@@ -270,24 +489,40 @@ void EditorToolbar::paintEvent(QPaintEvent *)
     p.setFont(font);
 
     int index = 0;
-    for (const Group &group : m_groups) {
-        if (!group.plain) {
-            QPainterPath capsule;
-            capsule.addRoundedRect(group.rect, kHeight / 2, kHeight / 2);
+    for (const Group &group : groups) {
+        p.save();
+        p.setOpacity(group.opacity);
+        QPainterPath capsule;
+        capsule.addRoundedRect(group.rect, kHeight / 2, kHeight / 2);
+        if (!group.plain && !group.ghost)
             Glass::paint(p, capsule, dark, m_blurred);
+        if (!group.plain)
+            p.setClipPath(capsule); // Tools slide in and out of the strip, not over its edge.
+        const bool tools = group.key == QLatin1String("tools");
+        if (tools && !ghosts) {
+            const QRectF selection = displaySelection();
+            if (!selection.isNull()) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(Glass::accent());
+                p.drawEllipse(selection.adjusted(1, 1, -1, -1));
+            }
         }
         for (const Item &item : group.items) {
-            const bool hovered = index == m_hover && item.enabled;
-            const bool pressed = index == m_pressed && item.enabled;
+            p.setOpacity(group.opacity * item.opacity);
+            const bool hovered = !ghosts && index == m_hover && item.enabled;
+            const bool pressed = !ghosts && index == m_pressed && item.enabled;
             QColor ink = fg;
             if (!item.enabled)
                 ink.setAlphaF(0.3);
             switch (item.kind) {
             case Kind::Icon: {
                 if (item.checked) {
-                    p.setPen(Qt::NoPen);
-                    p.setBrush(Glass::accent());
-                    p.drawEllipse(item.rect.adjusted(1, 1, -1, -1));
+                    // The tool highlight is drawn once for the group, so it can glide between tools.
+                    if (!tools) {
+                        p.setPen(Qt::NoPen);
+                        p.setBrush(Glass::accent());
+                        p.drawEllipse(item.rect.adjusted(1, 1, -1, -1));
+                    }
                     ink = Qt::white;
                 } else if (hovered || pressed) {
                     p.setPen(Qt::NoPen);
@@ -336,25 +571,38 @@ void EditorToolbar::paintEvent(QPaintEvent *)
             }
             ++index;
         }
+        p.restore();
     }
 }
 
-void EditorToolbar::paintNightgrid(QPainter &p)
+void EditorToolbar::paintNightgrid(QPainter &p, const QList<Group> &groups, bool ghosts)
 {
     int index = 0;
-    for (const Group &group : m_groups) {
-        if (!group.plain)
+    for (const Group &group : groups) {
+        p.save();
+        p.setOpacity(group.opacity);
+        if (!group.plain && !group.ghost)
             Nightgrid::panel(p, group.rect);
+        if (!group.plain)
+            p.setClipRect(group.rect.adjusted(1, 1, -1, -1));
+        const bool tools = group.key == QLatin1String("tools");
+        if (tools && !ghosts) {
+            const QRectF selection = displaySelection();
+            if (!selection.isNull())
+                p.fillRect(selection.adjusted(1, 1, -1, -1), Nightgrid::paper());
+        }
         for (const Item &item : group.items) {
-            const bool hovered = index == m_hover && item.enabled;
-            const bool pressed = index == m_pressed && item.enabled;
+            p.setOpacity(group.opacity * item.opacity);
+            const bool hovered = !ghosts && index == m_hover && item.enabled;
+            const bool pressed = !ghosts && index == m_pressed && item.enabled;
             QColor ink = item.enabled ? Nightgrid::paper() : Nightgrid::paper3();
             const QRectF cell = item.rect.adjusted(1, 1, -1, -1);
             switch (item.kind) {
             case Kind::Icon:
                 // Active is inverted, not coloured: Paper ground, Ink glyph.
                 if (item.checked || pressed) {
-                    p.fillRect(cell, Nightgrid::paper());
+                    if (!tools || pressed)
+                        p.fillRect(cell, Nightgrid::paper());
                     ink = Nightgrid::ink0();
                 } else if (hovered) {
                     p.fillRect(cell, Nightgrid::ink2());
@@ -393,6 +641,7 @@ void EditorToolbar::paintNightgrid(QPainter &p)
             }
             ++index;
         }
+        p.restore();
     }
 }
 
@@ -401,7 +650,7 @@ bool EditorToolbar::event(QEvent *event)
     if (event->type() == QEvent::ToolTip) {
         auto *help = static_cast<QHelpEvent *>(event);
         if (const Item *item = itemAt(help->pos()))
-            QToolTip::showText(help->globalPos(), item->tooltip, this, item->rect.toRect());
+            QToolTip::showText(help->globalPos(), item->tooltip, this, item->rect.translated(contentOffset()).toRect());
         else
             QToolTip::hideText();
         return true;
@@ -411,10 +660,11 @@ bool EditorToolbar::event(QEvent *event)
 
 void EditorToolbar::mouseMoveEvent(QMouseEvent *event)
 {
+    const QPointF pos = event->position() - contentOffset();
     int index = 0, found = -1;
     for (const Group &group : m_groups)
         for (const Item &item : group.items) {
-            if (item.rect.contains(event->position()))
+            if (item.rect.contains(pos))
                 found = index;
             ++index;
         }
@@ -448,8 +698,8 @@ void EditorToolbar::mouseReleaseEvent(QMouseEvent *event)
     int index = 0;
     for (const Group &group : m_groups) {
         for (const Item &item : group.items) {
-            if (index == pressed && item.rect.contains(event->position()) && item.enabled) {
-                const QRectF anchor = item.rect;
+            if (index == pressed && item.rect.contains(event->position() - contentOffset()) && item.enabled) {
+                const QRectF anchor = item.rect.translated(contentOffset());
                 const auto action = item.action; // A copy: running it may rebuild the groups.
                 if (item.kind == Kind::Color)
                     showStylePopup(anchor);
