@@ -14,18 +14,18 @@
 #include <QWindow>
 #include <QtMath>
 
-void SelectionOverlay::run(const QList<FrozenScreen> &screens, const SelectionSession::Callback &callback)
+void SelectionOverlay::run(const QList<FrozenScreen> &screens, bool pickWindows, const SelectionSession::Callback &callback)
 {
-    new SelectionSession(screens, callback);
+    new SelectionSession(screens, pickWindows, callback);
 }
 
-SelectionSession::SelectionSession(const QList<FrozenScreen> &screens, Callback callback)
+SelectionSession::SelectionSession(const QList<FrozenScreen> &screens, bool pickWindows, Callback callback)
     : m_callback(std::move(callback))
 {
     for (int i = 0; i < screens.size(); ++i) {
         if (!screens[i].screen)
             continue;
-        auto *overlay = new SelectionOverlay(this, i, screens[i]);
+        auto *overlay = new SelectionOverlay(this, i, screens[i], pickWindows);
         m_overlays << overlay;
     }
     if (m_overlays.isEmpty()) {
@@ -68,11 +68,13 @@ void SelectionSession::clearSelections(SelectionOverlay *keeper)
             overlay->clearSelection();
 }
 
-SelectionOverlay::SelectionOverlay(SelectionSession *session, int index, const FrozenScreen &frozen)
+SelectionOverlay::SelectionOverlay(SelectionSession *session, int index, const FrozenScreen &frozen, bool pickWindows)
     : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::BypassWindowManagerHint)
     , m_session(session)
     , m_index(index)
     , m_image(frozen.image)
+    , m_pickWindows(pickWindows)
+    , m_windows(frozen.windows)
 {
     setAttribute(Qt::WA_DeleteOnClose, false);
     setAttribute(Qt::WA_OpaquePaintEvent);
@@ -100,22 +102,51 @@ void SelectionOverlay::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     m_clock.start();
+    if (m_pickWindows) {
+        const QPoint pointer = mapFromGlobal(QCursor::pos());
+        if (rect().contains(pointer))
+            m_pointer = pointer;
+    }
     // Dossier has nothing that moves on its own, so it needs no animation timer.
     if (!Platform::reducesMotion() && !Dossier::active())
         m_animation.start();
 }
 
-QRect SelectionOverlay::selection() const
+bool SelectionOverlay::dragIsArea() const
 {
     if (!m_hasSelection)
+        return false;
+    const QRectF r = QRectF(m_start, m_current).normalized();
+    return r.width() >= 4 && r.height() >= 4;
+}
+
+QRect SelectionOverlay::hoveredWindow() const
+{
+    if (!m_pickWindows || dragIsArea() || m_pointer.x() < 0)
         return {};
-    return QRectF(m_start, m_current).normalized().toRect().intersected(rect());
+    for (const QRect &window : m_windows)
+        if (window.contains(m_pointer.toPoint()))
+            return window.intersected(rect());
+    return {};
+}
+
+QRect SelectionOverlay::selection() const
+{
+    if (dragIsArea())
+        return QRectF(m_start, m_current).normalized().toRect().intersected(rect());
+    return hoveredWindow();
+}
+
+QString SelectionOverlay::hintText() const
+{
+    return m_pickWindows ? tr("Click a window or drag an area  ·  Esc to cancel") : tr("Drag to capture  ·  Esc to cancel");
 }
 
 void SelectionOverlay::clearSelection()
 {
     m_hasSelection = false;
     m_dragging = false;
+    m_pointer = QPointF(-1, -1); // The pointer is on another screen now.
     update();
 }
 
@@ -152,7 +183,7 @@ void SelectionOverlay::paintEvent(QPaintEvent *)
 
     if (sel.isEmpty()) {
         // A gentle hint, centred near the top, until the first drag.
-        const QString hint = tr("Drag to capture  ·  Esc to cancel");
+        const QString hint = hintText();
         QFont font = p.font();
         font.setPixelSize(15);
         font.setWeight(QFont::Medium);
@@ -228,7 +259,7 @@ void SelectionOverlay::paintDossier(QPainter &p)
         p.fillRect(r, dim);
 
     if (sel.isEmpty()) {
-        const QString hint = tr("Drag to capture  ·  Esc to cancel");
+        const QString hint = hintText();
         p.setFont(Dossier::mono(11, true));
         const QRectF text = p.fontMetrics().boundingRect(hint).adjusted(-16, -9, 16, 9);
         const QRectF slip(QPointF(std::round((width() - text.width()) / 2), 48), text.size());
@@ -247,7 +278,7 @@ void SelectionOverlay::paintDossier(QPainter &p)
         p.fillRect(QRectF(m_current - QPointF(2.5, 2.5), QSizeF(5, 5)), Dossier::signal());
 
     const qreal scale = m_image.devicePixelRatio();
-    const QString label = tr("Area");
+    const QString label = dragIsArea() ? tr("Area") : tr("Window");
     const QString size = QStringLiteral("%1 × %2").arg(qRound(sel.width() * scale)).arg(qRound(sel.height() * scale));
     const QFont labelFont = Dossier::mono(10);
     const QFont valueFont = Dossier::mono(12, true, false);
@@ -277,6 +308,7 @@ void SelectionOverlay::mousePressEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton)
         return;
     m_session->clearSelections(this);
+    m_pointer = event->position();
     m_start = m_current = event->position();
     m_dragging = true;
     m_hasSelection = true;
@@ -285,6 +317,12 @@ void SelectionOverlay::mousePressEvent(QMouseEvent *event)
 
 void SelectionOverlay::mouseMoveEvent(QMouseEvent *event)
 {
+    if (m_pickWindows) {
+        const QRect before = hoveredWindow();
+        m_pointer = event->position();
+        if (!m_dragging && hoveredWindow() != before)
+            update();
+    }
     if (!m_dragging)
         return;
     QPointF pos = event->position();
@@ -299,13 +337,18 @@ void SelectionOverlay::mouseReleaseEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton || !m_dragging)
         return;
     m_dragging = false;
-    const QRect sel = selection();
-    // A stray click is not a selection: keep waiting for a real drag.
-    if (sel.width() < 4 || sel.height() < 4) {
-        clearSelection();
+    if (!dragIsArea()) {
+        // A click: takes the window under it when picking windows. Otherwise a stray click is not a
+        // selection, so keep waiting for a real drag.
+        m_hasSelection = false;
+        const QRect window = hoveredWindow();
+        if (!window.isEmpty())
+            m_session->finish(Result{m_index, window, true});
+        else
+            update();
         return;
     }
-    m_session->finish(Result{m_index, sel});
+    m_session->finish(Result{m_index, selection(), false});
 }
 
 void SelectionOverlay::keyPressEvent(QKeyEvent *event)
@@ -317,8 +360,17 @@ void SelectionOverlay::keyPressEvent(QKeyEvent *event)
     // Enter takes the whole screen, a handy shortcut when the selection would be everything.
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
         const QRect sel = selection();
-        m_session->finish(Result{m_index, sel.isEmpty() ? rect() : sel});
+        m_session->finish(Result{m_index, sel.isEmpty() ? rect() : sel, !sel.isEmpty() && !dragIsArea()});
         return;
     }
     QWidget::keyPressEvent(event);
+}
+
+void SelectionOverlay::leaveEvent(QEvent *event)
+{
+    QWidget::leaveEvent(event);
+    if (m_pickWindows && !m_dragging) {
+        m_pointer = QPointF(-1, -1);
+        update();
+    }
 }

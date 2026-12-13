@@ -4,8 +4,9 @@ This is the contract between Screening's Linux build and an operating system tha
 screenshot tool, such as [Photon-Arch](https://github.com/TheRoben-Dev/Photon-Arch). Everything here is
 stable across 1.x releases. Anything that changes it gets a note in the release.
 
-Screening targets **KDE Plasma 6 on Wayland** first. It also runs on other Wayland compositors (through
-xdg-desktop-portal) and on X11, with the differences listed under [Capture backends](#capture-backends).
+Screening targets **KDE Plasma 6 on Wayland** first. It also runs on Hyprland and other wlroots compositors
+(through grim), on other Wayland compositors (through xdg-desktop-portal) and on X11, with the differences
+listed under [Capture backends](#capture-backends). [Hyprland](#hyprland) has its own section.
 
 ## At a glance
 
@@ -18,6 +19,7 @@ xdg-desktop-portal) and on X11, with the differences listed under [Capture backe
 | Desktop file | `/usr/share/applications/io.github.theroben.Screening.desktop` |
 | Global shortcuts | Same desktop file, also in `/usr/share/kglobalaccel/` |
 | Autostart | `/etc/xdg/autostart/io.github.theroben.Screening.desktop` runs `screening --tray` |
+| Autostart without XDG autostart | systemd user unit `/usr/lib/systemd/user/screening.service` (not enabled by the package) |
 | User settings | `~/.config/screening/screening.conf` |
 | System defaults | `/etc/xdg/screening/screening.conf` (not shipped; the distribution provides it) |
 | Packaged marker | `/usr/share/screening/packaged` turns the self-updater off |
@@ -87,7 +89,7 @@ screening --tray | --settings | --quit | --help | --version
 | --- | --- |
 | `-r`, `--region` | Drag out a selection on a frozen screen. Enter takes the whole screen, Esc or right-click cancels. |
 | `-f`, `--fullscreen` | The active screen (Plasma) or the screen with the pointer. |
-| `-w`, `--window` | Pick a window with KWin's picker (Plasma) or the portal's dialog. |
+| `-w`, `--window` | Pick a window with KWin's picker (Plasma), Screening's own picker (Hyprland) or the portal's dialog. |
 | `--text` | Select an area; its text goes to the clipboard. Needs `tesseract`. |
 | `-c`, `--clipboard-only` | Copy only: no file and no editor. Alone, it uses the mode chosen in Settings; with a mode, that mode. |
 | `-d`, `--delay <s>` | Wait first, 0 to 600 seconds. The tray icon counts down. |
@@ -186,7 +188,8 @@ print(reply.body[0])
 
 ## Capture backends
 
-Screening picks the best route the session offers. `SCREENING_CAPTURE_BACKEND=kwin|portal|x11` forces one.
+Screening picks the best route the session offers, in this order. `SCREENING_CAPTURE_BACKEND=kwin|grim|portal|x11`
+forces one.
 
 ### KWin ScreenShot2 (Plasma)
 
@@ -202,9 +205,22 @@ desktop files. So the binary must be `/usr/bin/screening` (or wherever `Exec=scr
 `PATH`), and it must not be wrapped in a script or interpreter. If KWin refuses (an uninstalled
 development build), Screening switches to the portal for the rest of the session.
 
+### grim (Hyprland, sway and other wlroots compositors)
+
+Used on any Wayland session without KWin when [`grim`](https://gitlab.freedesktop.org/emersion/grim) is
+installed, except GNOME (Mutter has no `wlr-screencopy`). It runs `grim -o <output>` for every screen at once,
+so each screen comes at its own native resolution, with no prompt and **no xdg-desktop-portal needed**.
+If grim can't capture (a compositor without screencopy, or Hyprland's permission system denying it),
+Screening switches to the portal for the rest of the session.
+
+Window capture on Hyprland freezes the screens, asks Hyprland over its IPC socket for the windows on the
+shown workspaces (`j/clients`, `j/monitors`), and lets the user click one; a drag still draws an area. The
+picture is cut from the frozen screen, with Hyprland's `decoration:rounding` as its corner radius. On other
+wlroots compositors window capture is a drawn selection.
+
 ### xdg-desktop-portal
 
-Used on other Wayland compositors. Needs `xdg-desktop-portal` plus the desktop's backend
+Used on other Wayland compositors, or on wlroots compositors without grim. Needs `xdg-desktop-portal` plus the desktop's backend
 (`-kde`, `-gnome`, `-wlr`, `-hyprland`…). Region capture takes a screenshot of the whole desktop and
 cuts it per screen. Window capture shows the portal's own picker. Some backends ask for permission the
 first time.
@@ -264,6 +280,36 @@ tray from login. The **Start at login** switch in Settings writes a `Hidden=true
 `~/.config/autostart/` (the same thing Plasma's Autostart settings do), and removes it when switched back
 on. A distribution that wants it off by default can ship the override in `/etc/skel`.
 
+Hyprland and other bare compositors don't read XDG autostart entries (unless started through UWSM). There,
+Screening uses the systemd user unit `screening.service` (`WantedBy=graphical-session.target`) instead:
+the **Start at login** switch runs `systemctl --user enable` / `disable` on it. Screening counts a desktop as
+reading XDG autostart when `XDG_CURRENT_DESKTOP` names KDE, GNOME, Xfce, LXQt, MATE, Cinnamon and the like,
+or when `xdg-desktop-autostart.target` is active. Current Hyprland starts `graphical-session.target` itself;
+when a session doesn't, Settings shows the line to add to the compositor's startup instead.
+
+## Hyprland
+
+Install `grim` for capture; no portal is needed. A tray host (Waybar's `tray` module, or the shell's own
+bar) shows the tray icon; without one Screening still runs and answers shortcuts. Bind the commands in
+`hyprland.lua`:
+
+```lua
+hl.bind("Print", hl.dsp.exec_cmd("screening --region"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("screening --fullscreen"))
+hl.bind("SUPER + Print", hl.dsp.exec_cmd("screening --window"))
+hl.bind("CTRL + Print", hl.dsp.exec_cmd("screening --clipboard-only"))
+hl.bind("SUPER + SHIFT + T", hl.dsp.exec_cmd("screening --text"))
+```
+
+To start at login when the session has no `graphical-session.target`:
+
+```lua
+hl.on("hyprland.start", function() hl.exec_cmd("screening --tray") end)
+```
+
+With `ecosystem.enforce_permissions` on, allow grim to capture:
+`hl.permission({ binary = "/usr/bin/grim", type = "screencopy", mode = "allow" })`.
+
 ## Updates
 
 The built-in updater checks GitHub releases (tag `v<version>`) once a day and offers the release page.
@@ -287,7 +333,7 @@ makepkg -si
 `PKGBUILD.local` builds from a checkout: `SCREENING_SOURCE=$PWD/../../.. makepkg -p PKGBUILD.local`.
 
 Runtime dependencies: `qt6-base`, `qt6-multimedia`, `kwindowsystem`, `kguiaddons`, `layer-shell-qt`.
-Optional: `tesseract` and a language pack, `xdg-desktop-portal-kde`, `wl-clipboard`,
+Optional: `grim` (Hyprland and wlroots capture), `tesseract` and a language pack, `xdg-desktop-portal-kde`, `wl-clipboard`,
 `sound-theme-freedesktop`.
 
 The build itself only requires Qt 6.4+. The three KDE libraries are optional at build time so the app
@@ -297,7 +343,7 @@ builds anywhere, and CMake prints which were found; the Arch package always has 
 
 | Variable | Effect |
 | --- | --- |
-| `SCREENING_CAPTURE_BACKEND` | `kwin`, `portal` or `x11` |
+| `SCREENING_CAPTURE_BACKEND` | `kwin`, `grim`, `portal` or `x11` |
 | `SCREENING_PACKAGED` | `1` turns the updater off, `0` turns it on |
 | `SCREENING_REDUCE_MOTION` | `1` replaces the ripple with a soft flash |
 | `SCREENING_NO_GL_ANIMATION` | Skip the OpenGL ripple (for broken drivers) |

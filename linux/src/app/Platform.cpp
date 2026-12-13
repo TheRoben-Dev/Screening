@@ -1,5 +1,6 @@
 #include "Platform.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -38,6 +39,8 @@ bool isPlasma()
     }();
     return plasma;
 }
+
+bool isHyprland() { return qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE"); }
 
 bool makeLayerSurface(QWidget *widget, QScreen *screen, Layer layer, Keyboard keyboard, bool fill, Qt::Edges anchors,
                       QMargins margins)
@@ -186,8 +189,68 @@ bool fileIsHidden(const QString &path)
 }
 }
 
+namespace {
+const QString kSystemdUnit = QStringLiteral("screening.service");
+
+/// Runs systemctl --user with the arguments and returns its exit code, or -1 when it can't run.
+int systemctlUser(const QStringList &args)
+{
+    const QString systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
+    if (systemctl.isEmpty())
+        return -1;
+    QProcess process;
+    process.start(systemctl, QStringList{QStringLiteral("--user")} + args);
+    if (!process.waitForFinished(5000))
+        return -1;
+    return process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
+}
+
+QString userUnitFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/systemd/user/") + kSystemdUnit;
+}
+
+/// The package installs the unit in /usr/lib/systemd/user. A build run from its build folder has none,
+/// so write one into ~/.config/systemd/user that starts this binary.
+void ensureSystemdUnit()
+{
+    if (systemctlUser({QStringLiteral("cat"), kSystemdUnit}) == 0)
+        return;
+    const QString path = userUnitFile();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    const QString content = QStringLiteral(
+        "[Unit]\nDescription=Screening screenshot tool in the system tray\n"
+        "PartOf=graphical-session.target\nAfter=graphical-session.target\n\n"
+        "[Service]\nType=simple\nExecStart=%1 --tray\nRestart=on-failure\nRestartSec=3\n\n"
+        "[Install]\nWantedBy=graphical-session.target\n").arg(QCoreApplication::applicationFilePath());
+    file.write(content.toUtf8());
+    file.close();
+    systemctlUser({QStringLiteral("daemon-reload")});
+}
+}
+
+bool desktopRunsXdgAutostart()
+{
+    static const QStringList honouring{
+        QStringLiteral("KDE"), QStringLiteral("GNOME"), QStringLiteral("XFCE"), QStringLiteral("LXQt"),
+        QStringLiteral("LXDE"), QStringLiteral("MATE"), QStringLiteral("X-Cinnamon"), QStringLiteral("Cinnamon"),
+        QStringLiteral("Budgie"), QStringLiteral("Unity"), QStringLiteral("Pantheon"), QStringLiteral("Deepin"),
+        QStringLiteral("COSMIC"), QStringLiteral("Enlightenment")};
+    const QStringList desktops = qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':', Qt::SkipEmptyParts);
+    for (const QString &desktop : desktops)
+        if (honouring.contains(desktop, Qt::CaseInsensitive))
+            return true;
+    // UWSM and other systemd-managed sessions run XDG autostart through systemd-xdg-autostart-generator.
+    return systemctlUser({QStringLiteral("is-active"), QStringLiteral("--quiet"), QStringLiteral("xdg-desktop-autostart.target")}) == 0;
+}
+
 bool launchesAtLogin()
 {
+    if (!desktopRunsXdgAutostart())
+        return systemctlUser({QStringLiteral("is-enabled"), QStringLiteral("--quiet"), kSystemdUnit}) == 0;
     const QString user = userAutostartFile();
     if (QFile::exists(user))
         return !fileIsHidden(user);
@@ -196,6 +259,15 @@ bool launchesAtLogin()
 
 void setLaunchesAtLogin(bool enabled)
 {
+    if (!desktopRunsXdgAutostart()) {
+        if (enabled) {
+            ensureSystemdUnit();
+            systemctlUser({QStringLiteral("enable"), kSystemdUnit});
+        } else {
+            systemctlUser({QStringLiteral("disable"), kSystemdUnit});
+        }
+        // Keep the XDG entry in step too, for the day this account logs in to a desktop that reads it.
+    }
     const QString user = userAutostartFile();
     const bool hasSystemEntry = !systemAutostartFile().isEmpty();
     QFile::remove(user);
@@ -212,6 +284,20 @@ void setLaunchesAtLogin(bool enabled)
     file.write(content);
 }
 
+QString launchAtLoginNote()
+{
+    if (desktopRunsXdgAutostart())
+        return {};
+    const bool sessionTarget =
+        systemctlUser({QStringLiteral("is-active"), QStringLiteral("--quiet"), QStringLiteral("graphical-session.target")}) == 0;
+    if (sessionTarget)
+        return {};
+    if (isHyprland())
+        return QObject::tr("This Hyprland session doesn't start graphical-session.target, so add this to hyprland.lua instead:\n"
+                           "hl.on(\"hyprland.start\", function() hl.exec_cmd(\"screening --tray\") end)");
+    return QObject::tr("This desktop doesn't run autostart entries. Start “screening --tray” from your compositor's startup commands.");
+}
+
 void openShortcutSettings()
 {
     if (isPlasma()) {
@@ -221,11 +307,24 @@ void openShortcutSettings()
         if (QProcess::startDetached(QStringLiteral("kcmshell6"), {QStringLiteral("kcm_keys")}))
             return;
     }
+    if (isHyprland()) {
+        // Hyprland's shortcuts live in its config file.
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/hypr/");
+        for (const QString &name : {QStringLiteral("hyprland.lua"), QStringLiteral("hyprland.conf")}) {
+            if (QFile::exists(dir + name)) {
+                QProcess::startDetached(QStringLiteral("xdg-open"), {dir + name});
+                return;
+            }
+        }
+    }
     QProcess::startDetached(QStringLiteral("xdg-open"), {QStringLiteral("settings://")});
 }
 
 QString shortcutSettingsHint()
 {
+    if (isHyprland())
+        return QObject::tr("Bind keys in hyprland.lua, for example "
+                           "hl.bind(\"Print\", hl.dsp.exec_cmd(\"screening --region\")).");
     if (isPlasma())
         return QObject::tr("Shortcuts are global and live in System Settings > Keyboard > Shortcuts > Screening, "
                            "so they work everywhere and can't clash with other apps.");

@@ -29,6 +29,7 @@ add_library(screening_core STATIC
     src/app/ImageOutput.cpp
     src/app/Shadow.cpp
     src/app/Updater.cpp
+    src/capture/Hyprland.cpp
     src/editor/Annotation.cpp
     src/editor/EditorModel.cpp
 )
@@ -84,6 +85,10 @@ install(FILES data/${APP_ID}.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/int
 install(FILES data/screening.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/screening RENAME screening.conf.example)
 configure_file(data/${APP_ID}.service.in ${CMAKE_CURRENT_BINARY_DIR}/${APP_ID}.service @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${APP_ID}.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
+# Hyprland and other bare compositors ignore XDG autostart; Settings enables this unit there instead.
+configure_file(data/screening.service.in ${CMAKE_CURRENT_BINARY_DIR}/screening.service @ONLY)
+set(SCREENING_SYSTEMD_USER_UNIT_DIR "${CMAKE_INSTALL_PREFIX}/lib/systemd/user" CACHE PATH "Where the systemd user unit goes")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/screening.service DESTINATION ${SCREENING_SYSTEMD_USER_UNIT_DIR})
 install(FILES data/${APP_ID}-autostart.desktop DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/xdg/autostart RENAME ${APP_ID}.desktop)
 install(FILES data/screening.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 foreach(size 16 32 48 64 128 256 512)

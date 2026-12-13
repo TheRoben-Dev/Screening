@@ -12,9 +12,9 @@ to work on other desktops too. It matches the macOS app feature for feature wher
 | --- | --- |
 | Menu bar app | System tray app (StatusNotifierItem). Left click captures a selection, right click opens the menu |
 | Carbon hotkeys, set in Settings | Plasma global shortcuts (kglobalaccel), set in System Settings; any desktop can bind the commands |
-| ScreenCaptureKit | KWin ScreenShot2 on Plasma, xdg-desktop-portal elsewhere, X11 grab |
+| ScreenCaptureKit | KWin ScreenShot2 on Plasma, grim on Hyprland and wlroots, xdg-desktop-portal elsewhere, X11 grab |
 | Selection over a frozen screen | Same, as layer-shell overlays on every screen |
-| Window picking | KWin's window picker (portal dialog elsewhere) |
+| Window picking | KWin's window picker on Plasma, Screening's own picker on Hyprland (portal dialog elsewhere) |
 | Metal liquid ripple | The same shader in GLSL, on an OpenGL overlay |
 | Liquid Glass toolbar | Glass drawn in Qt, with KWin blurring the desktop behind it |
 | Floating thumbnail | A Plasma screenshot notification, draggable into other apps |
@@ -46,6 +46,10 @@ Install it (or use the Arch package) before relying on Plasma capture: KWin only
 API to apps with an installed desktop file. An uninstalled build falls back to the portal.
 
 For Arch, `packaging/arch/PKGBUILD` builds a release and `PKGBUILD.local` builds a checkout.
+
+On Hyprland (or sway, river and other wlroots compositors), also install `grim`: Screening captures through it
+and needs no screenshot portal. Shortcuts and autostart for Hyprland are in
+[docs/INTEGRATION.md](../docs/INTEGRATION.md#hyprland).
 
 ## Integrating it into a distribution
 
