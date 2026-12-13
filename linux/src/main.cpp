@@ -140,5 +140,8 @@ int main(int argc, char *argv[])
         }
     });
     const int code = app.exec();
+    // Windows still waiting on deleteLater (the capture flash) must go while the Wayland connection is
+    // up; left to static teardown they end in a protocol error and a non-zero exit after a good capture.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     return code != 0 ? code : exitCode;
 }

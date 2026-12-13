@@ -78,6 +78,15 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     m_login = new QCheckBox(tr("Start at login, in the system tray"));
     form->addRow(QString(), m_login);
     connect(m_login, &QCheckBox::toggled, this, [](bool on) { Platform::setLaunchesAtLogin(on); });
+    const QString loginNote = Platform::launchAtLoginNote();
+    if (!loginNote.isEmpty()) {
+        auto *note = new QLabel(loginNote);
+        note->setTextFormat(Qt::PlainText);
+        note->setWordWrap(true);
+        note->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        note->setEnabled(false);
+        form->addRow(QString(), note);
+    }
 
     auto *footer = new QLabel(tr("Every capture is saved there and copied to the clipboard."));
     footer->setEnabled(false);

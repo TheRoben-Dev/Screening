@@ -13,6 +13,8 @@ namespace Platform {
 bool isWayland();
 /// True on a Plasma session (KWin is on the session bus).
 bool isPlasma();
+/// True on a Hyprland session.
+bool isHyprland();
 
 enum class Layer { Overlay, Top };
 enum class Keyboard { None, Exclusive, OnDemand };
@@ -39,10 +41,17 @@ void activate(QWidget *window);
 /// Plasma's "Animation speed" set to instant, or a reduced-motion wish from the environment.
 bool reducesMotion();
 
-/// The autostart entry: the package ships /etc/xdg/autostart/<id>.desktop, and the user can turn it off
-/// with a Hidden=true override in ~/.config/autostart, which is what Plasma's own Autostart settings do.
+/// Starting at login. Desktops that run XDG autostart entries (Plasma, GNOME, Xfce…, or any session
+/// started through UWSM) use the package's /etc/xdg/autostart/<id>.desktop, which the user turns off
+/// with a Hidden=true override in ~/.config/autostart, as Plasma's own Autostart settings do.
+/// Hyprland and other bare compositors ignore those entries, so there it's the systemd user unit
+/// screening.service, enabled under graphical-session.target, which Hyprland starts by itself.
 bool launchesAtLogin();
 void setLaunchesAtLogin(bool enabled);
+/// True when this desktop honours XDG autostart entries.
+bool desktopRunsXdgAutostart();
+/// Advice for when the toggle alone can't make Screening start at login here, or empty.
+QString launchAtLoginNote();
 
 /// Opens Plasma's shortcut settings at Screening's entry, or the generic shortcut settings elsewhere.
 void openShortcutSettings();

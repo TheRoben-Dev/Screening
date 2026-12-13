@@ -10,7 +10,7 @@ pkgver=1.1.4
 _tag="v$pkgver"
 _dir="Screening-$pkgver"
 pkgrel=1
-pkgdesc='Screenshot tool with a floating glass markup editor, made for KDE Plasma'
+pkgdesc='Screenshot tool with a floating glass markup editor, made for KDE Plasma, works on Hyprland'
 arch=('x86_64' 'aarch64')
 url='https://github.com/TheRoben-Dev/Screening'
 license=('MIT')
@@ -26,6 +26,7 @@ makedepends=('cmake' 'ninja' 'extra-cmake-modules')
 optdepends=(
   'tesseract: Capture Text (on-device OCR)'
   'tesseract-data-eng: English text for Capture Text'
+  'grim: capture on Hyprland, sway and other wlroots compositors, no portal needed'
   'xdg-desktop-portal-kde: capture outside KWin through the Screenshot portal'
   'wl-clipboard: clipboard fallback on Wayland without kguiaddons'
   'sound-theme-freedesktop: the default shutter sound'

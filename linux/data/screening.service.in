@@ -1,0 +1,21 @@
+# Starts Screening in the system tray with the graphical session, on desktops that don't run XDG
+# autostart entries (Hyprland, and other compositors that start graphical-session.target).
+# Settings > "Start at login" enables it there: systemctl --user enable screening.service
+[Unit]
+Description=Screening screenshot tool in the system tray
+Documentation=https://github.com/TheRoben-Dev/Screening
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/screening --tray
+# A second copy (started by an XDG autostart entry too) exits cleanly and isn't restarted.
+Restart=on-failure
+RestartSec=3
+Slice=app.slice
+
+[Install]
+WantedBy=graphical-session.target

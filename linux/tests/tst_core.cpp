@@ -3,6 +3,7 @@
 #include "app/Settings.h"
 #include "app/Shadow.h"
 #include "app/Updater.h"
+#include "capture/Hyprland.h"
 #include "editor/Annotation.h"
 #include "editor/EditorModel.h"
 
@@ -214,6 +215,42 @@ private slots:
         QCOMPARE(back.output, QStringLiteral("/tmp/x.png"));
         QCOMPARE(back.shadow.value(), false);
         QVERIFY(!CommandRequest::fromCaptureOptions(QStringLiteral("sideways"), {}, &back, &error));
+    }
+
+    void hyprlandWindows()
+    {
+        // Trimmed from hyprctl -j monitors / clients: two monitors, the second right of the first.
+        const QByteArray monitors = R"([
+            {"id": 0, "name": "DP-1", "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1.0,
+             "activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"id": 0, "name": ""}},
+            {"id": 1, "name": "HDMI-A-1", "x": 2560, "y": 0, "width": 3840, "height": 2160, "scale": 2.0,
+             "activeWorkspace": {"id": 2, "name": "2"}, "specialWorkspace": {"id": -98, "name": "special:magic"}}
+        ])";
+        const QByteArray clients = R"([
+            {"mapped": true, "hidden": false, "at": [10, 50], "size": [1260, 1380], "workspace": {"id": 1},
+             "floating": false, "monitor": 0, "class": "kitty", "title": "tiled", "pinned": false, "fullscreen": 0, "focusHistoryID": 0},
+            {"mapped": true, "hidden": false, "at": [400, 300], "size": [800, 600], "workspace": {"id": 1},
+             "floating": true, "monitor": 0, "class": "pavucontrol", "title": "floating", "pinned": false, "fullscreen": 0, "focusHistoryID": 2},
+            {"mapped": true, "hidden": false, "at": [0, 0], "size": [500, 500], "workspace": {"id": 3},
+             "floating": false, "monitor": 0, "class": "x", "title": "other workspace", "pinned": false, "fullscreen": 0, "focusHistoryID": 1},
+            {"mapped": true, "hidden": true, "at": [0, 0], "size": [500, 500], "workspace": {"id": 1},
+             "floating": false, "monitor": 0, "class": "x", "title": "hidden", "pinned": false, "fullscreen": 0, "focusHistoryID": 3},
+            {"mapped": true, "hidden": false, "at": [2600, 40], "size": [1800, 1000], "workspace": {"id": 2},
+             "floating": false, "monitor": 1, "class": "firefox", "title": "right", "pinned": false, "fullscreen": 0, "focusHistoryID": 4},
+            {"mapped": true, "hidden": false, "at": [2700, 100], "size": [900, 700], "workspace": {"id": -98, "name": "special:magic"},
+             "floating": true, "monitor": 1, "class": "term", "title": "scratchpad", "pinned": false, "fullscreen": 0, "focusHistoryID": 5}
+        ])";
+        const QList<Hyprland::Window> windows = Hyprland::parseWindows(clients, monitors);
+        QStringList titles;
+        for (const auto &w : windows)
+            titles << w.title;
+        // Topmost first: the scratchpad, then floating over tiled; other workspaces and hidden windows left out.
+        QCOMPARE(titles, (QStringList{QStringLiteral("scratchpad"), QStringLiteral("floating"),
+                                      QStringLiteral("tiled"), QStringLiteral("right")}));
+        QCOMPARE(windows.at(0).monitor, QStringLiteral("HDMI-A-1"));
+        QCOMPARE(windows.at(0).rect, QRect(140, 100, 900, 700)); // Relative to its monitor
+        QCOMPARE(windows.at(1).rect, QRect(400, 300, 800, 600));
+        QVERIFY(Hyprland::parseWindows("not json", monitors).isEmpty());
     }
 };
 

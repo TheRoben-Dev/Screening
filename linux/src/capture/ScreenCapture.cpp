@@ -1,5 +1,6 @@
 #include "ScreenCapture.h"
 
+#include "Hyprland.h"
 #include "SelectionOverlay.h"
 
 #include <QCursor>
@@ -12,8 +13,10 @@
 #include <QDBusUnixFileDescriptor>
 #include <QFile>
 #include <QGuiApplication>
+#include <QProcess>
 #include <QRandomGenerator>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QThread>
 #include <QUrl>
 
@@ -30,6 +33,22 @@ const QString kKWinInterface = QStringLiteral("org.kde.KWin.ScreenShot2");
 
 /// Set when KWin turns us down (an uninstalled development build), so later captures go straight to the portal.
 bool g_kwinRefused = false;
+/// Set when grim can't capture (a compositor without wlr-screencopy, or the user denied it), with why.
+bool g_grimRefused = false;
+QString g_grimError;
+
+QString grimPath()
+{
+    static const QString path = QStandardPaths::findExecutable(QStringLiteral("grim"));
+    return path;
+}
+
+/// GNOME's Mutter has no wlr-screencopy, so grim can only fail there.
+bool compositorLacksScreencopy()
+{
+    const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
+    return desktop.contains(QLatin1String("GNOME"), Qt::CaseInsensitive);
+}
 
 /// Reads a pipe to its end on a worker thread, giving up after a few idle seconds.
 QByteArray readAll(int fd)
@@ -74,6 +93,7 @@ ScreenCapture::Backend ScreenCapture::backend()
 {
     const QString forced = qEnvironmentVariable("SCREENING_CAPTURE_BACKEND").toLower();
     if (forced == u"kwin") return Backend::KWin;
+    if (forced == u"grim") return Backend::Grim;
     if (forced == u"portal") return Backend::Portal;
     if (forced == u"x11") return Backend::X11;
 
@@ -84,6 +104,8 @@ ScreenCapture::Backend ScreenCapture::backend()
         if (bus && bus->isServiceRegistered(kKWinService).value())
             return Backend::KWin;
     }
+    if (!g_grimRefused && !grimPath().isEmpty() && (Hyprland::running() || !compositorLacksScreencopy()))
+        return Backend::Grim;
     return Backend::Portal;
 }
 
@@ -91,6 +113,7 @@ QString ScreenCapture::backendName(Backend backend)
 {
     switch (backend) {
     case Backend::KWin: return QStringLiteral("KWin ScreenShot2");
+    case Backend::Grim: return Hyprland::running() ? QStringLiteral("grim (Hyprland)") : QStringLiteral("grim");
     case Backend::Portal: return QStringLiteral("xdg-desktop-portal");
     case Backend::X11: return QStringLiteral("X11");
     }
@@ -242,10 +265,114 @@ void ScreenCapture::portalScreenshot(bool interactive, const std::function<void(
         QDBusPendingReply<QDBusObjectPath> reply = *watcher;
         if (reply.isError()) {
             request->deleteLater();
-            done({}, QObject::tr("No screenshot portal is available (%1). Install xdg-desktop-portal and a backend for your desktop.")
-                         .arg(reply.error().message()), false);
+            QString message = QObject::tr("No screenshot portal is available (%1).").arg(reply.error().message());
+            if (!g_grimError.isEmpty())
+                message += QLatin1Char(' ') + QObject::tr("grim failed too: %1").arg(g_grimError);
+            else if (grimPath().isEmpty())
+                message += QLatin1Char(' ') + QObject::tr("On Hyprland, sway or another wlroots compositor, install grim. "
+                                                         "Elsewhere, install xdg-desktop-portal and your desktop's backend.");
+            done({}, message, false);
         }
     });
+}
+
+// MARK: grim
+
+void ScreenCapture::grimFreeze(const Frozen &done)
+{
+    // One grim per output, all at once: each output at its own native resolution and scale.
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    struct State {
+        QList<FrozenScreen> frozen;
+        int remaining = 0;
+        QString error;
+    };
+    auto state = std::make_shared<State>();
+    state->frozen.resize(screens.size());
+    state->remaining = screens.size();
+    if (screens.isEmpty()) {
+        done({}, tr("No screens to capture."));
+        return;
+    }
+    auto finishOne = [this, state, done] {
+        if (--state->remaining > 0)
+            return;
+        QList<FrozenScreen> list;
+        for (const FrozenScreen &f : std::as_const(state->frozen))
+            if (!f.image.isNull())
+                list << f;
+        if (list.size() == state->frozen.size()) {
+            done(list, {});
+            return;
+        }
+        // An output name grim didn't know (older Qt names screens differently): take the whole layout instead.
+        g_grimError = state->error;
+        grimWholeDesktop(done);
+    };
+    for (int i = 0; i < screens.size(); ++i) {
+        QPointer<QScreen> screen = screens.at(i);
+        auto *process = new QProcess(this);
+        auto handled = std::make_shared<bool>(false);
+        auto complete = [process, screen, state, i, handled, finishOne](bool started) {
+            if (*handled)
+                return;
+            *handled = true;
+            process->deleteLater();
+            QImage image;
+            if (started && process->exitStatus() == QProcess::NormalExit && process->exitCode() == 0)
+                image.loadFromData(process->readAllStandardOutput(), "PPM");
+            if (!image.isNull() && screen) {
+                FrozenScreen &frozen = state->frozen[i];
+                frozen.screen = screen;
+                frozen.image = image;
+                frozen.scale = qreal(image.width()) / std::max(1, screen->geometry().width());
+            } else {
+                const QString err = QString::fromUtf8(process->readAllStandardError()).trimmed();
+                state->error = err.isEmpty() ? process->errorString() : err;
+            }
+            finishOne();
+        };
+        connect(process, &QProcess::finished, this, [complete] { complete(true); });
+        connect(process, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart)
+                complete(false);
+        });
+        process->start(grimPath(), {QStringLiteral("-t"), QStringLiteral("ppm"), QStringLiteral("-o"), screen->name(), QStringLiteral("-")});
+    }
+}
+
+void ScreenCapture::grimWholeDesktop(const Frozen &done)
+{
+    auto *process = new QProcess(this);
+    auto handled = std::make_shared<bool>(false);
+    auto complete = [this, process, handled, done](bool started) {
+        if (*handled)
+            return;
+        *handled = true;
+        process->deleteLater();
+        QImage image;
+        if (started && process->exitStatus() == QProcess::NormalExit && process->exitCode() == 0)
+            image.loadFromData(process->readAllStandardOutput(), "PPM");
+        if (!image.isNull()) {
+            g_grimError.clear();
+            done(splitDesktop(image), {});
+            return;
+        }
+        const QString err = QString::fromUtf8(process->readAllStandardError()).trimmed();
+        if (!err.isEmpty())
+            g_grimError = err;
+        else if (g_grimError.isEmpty())
+            g_grimError = process->errorString();
+        // The compositor won't let grim capture. The portal may still work, so use it from now on.
+        g_grimRefused = true;
+        freezeScreens(done);
+    };
+    connect(process, &QProcess::finished, this, [complete] { complete(true); });
+    connect(process, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            complete(false);
+    });
+    process->start(grimPath(), {QStringLiteral("-t"), QStringLiteral("ppm"), QStringLiteral("-")});
 }
 
 QList<FrozenScreen> ScreenCapture::splitDesktop(const QImage &desktop) const
@@ -304,6 +431,9 @@ void ScreenCapture::freezeScreens(const Frozen &done)
         }
         break;
     }
+    case Backend::Grim:
+        grimFreeze(done);
+        break;
     case Backend::Portal:
         portalScreenshot(false, [this, done](QImage image, QString error, bool) {
             done(image.isNull() ? QList<FrozenScreen>() : splitDesktop(image), error);
@@ -333,25 +463,57 @@ void ScreenCapture::captureArea(const Done &done)
             done(std::nullopt, error);
             return;
         }
-        SelectionOverlay::run(screens, [screens, done](std::optional<SelectionOverlay::Result> result) {
-            if (!result) {
-                done(std::nullopt, {});
-                return;
+        pickFrom(screens, false, done);
+    });
+}
+
+void ScreenCapture::pickFrom(const QList<FrozenScreen> &screens, bool windows, const Done &done)
+{
+    SelectionOverlay::run(screens, windows, [screens, done](std::optional<SelectionOverlay::Result> result) {
+        if (!result) {
+            done(std::nullopt, {});
+            return;
+        }
+        const FrozenScreen &frozen = screens.at(result->screenIndex);
+        const QRect logical = result->rect;
+        const qreal s = frozen.scale;
+        const QRect pixels = QRectF(logical.x() * s, logical.y() * s, logical.width() * s, logical.height() * s)
+                                 .toAlignedRect().intersected(frozen.image.rect());
+        Screenshot shot;
+        shot.image = frozen.image.copy(pixels);
+        shot.scale = s;
+        shot.screen = frozen.screen;
+        shot.screenRect = logical;
+        shot.backdrop = frozen.image;
+        // A picked window keeps its own corners, as the compositor rounds them.
+        shot.cornerRadius = result->window ? Hyprland::windowRounding() : 12;
+        done(shot, {});
+    });
+}
+
+/// Freezes the screens with Hyprland's windows marked on them, so a click picks a window and a drag
+/// still draws an area. The picture comes from the frozen screens, so the overlay is never in it.
+void ScreenCapture::pickHyprlandWindow(const Done &done)
+{
+    freezeScreens([done](QList<FrozenScreen> screens, const QString &error) {
+        if (screens.isEmpty()) {
+            done(std::nullopt, error);
+            return;
+        }
+        const QList<Hyprland::Window> windows = Hyprland::visibleWindows();
+        for (FrozenScreen &frozen : screens) {
+            if (!frozen.screen)
+                continue;
+            const QRect bounds(QPoint(0, 0), frozen.screen->geometry().size());
+            for (const Hyprland::Window &window : windows) {
+                if (window.monitor != frozen.screen->name())
+                    continue;
+                const QRect visible = window.rect.intersected(bounds);
+                if (visible.width() > 4 && visible.height() > 4)
+                    frozen.windows << visible;
             }
-            const FrozenScreen &frozen = screens.at(result->screenIndex);
-            const QRect logical = result->rect;
-            const qreal s = frozen.scale;
-            const QRect pixels = QRectF(logical.x() * s, logical.y() * s, logical.width() * s, logical.height() * s)
-                                     .toAlignedRect().intersected(frozen.image.rect());
-            Screenshot shot;
-            shot.image = frozen.image.copy(pixels);
-            shot.scale = s;
-            shot.screen = frozen.screen;
-            shot.screenRect = logical;
-            shot.backdrop = frozen.image;
-            shot.cornerRadius = 12;
-            done(shot, {});
-        });
+        }
+        pickFrom(screens, true, done);
     });
 }
 
@@ -382,6 +544,7 @@ void ScreenCapture::captureDisplay(const Done &done)
                      finish(image, screen, scale);
                  });
         break;
+    case Backend::Grim:
     case Backend::Portal:
     case Backend::X11:
         freezeScreens([done, finish](QList<FrozenScreen> screens, const QString &error) {
@@ -422,7 +585,19 @@ void ScreenCapture::captureWindow(const Done &done)
                      done(shot, {});
                  });
         break;
+    case Backend::Grim:
+        // grim has no window picker of its own. Hyprland names its windows over IPC; elsewhere, draw one.
+        if (Hyprland::running())
+            pickHyprlandWindow(done);
+        else
+            captureArea(done);
+        break;
     case Backend::Portal:
+        if (Hyprland::running()) {
+            // xdg-desktop-portal-hyprland's screenshot has no window picker, so pick from Hyprland's list.
+            pickHyprlandWindow(done);
+            break;
+        }
         // The portal's interactive dialog lets the user pick a window or a screen.
         portalScreenshot(true, [done](QImage image, QString error, bool cancelled) {
             if (image.isNull()) {
